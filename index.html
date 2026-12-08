@@ -8,6 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Gastos Viagem">
     <meta name="description" content="Calculadora de gastos de combustível, energia elétrica, portagens, rotas com múltiplas paragens e divisão por passageiros.">
+    <link rel="manifest" href="./manifest.webmanifest">
     <title>Calculadora de Gastos de Combustível</title>
     <!-- Pré-aquecimento DNS/TLS para pesquisa instantânea e carregamento rápido de mapas/rotas -->
     <link rel="preconnect" href="https://photon.komoot.io" crossorigin>
@@ -689,24 +690,11 @@
                 appleIcon.href = iconUrl;
                 document.head.appendChild(appleIcon);
 
-                const manifestObj = {
-                    name: 'Calculadora de Gastos de Viagem',
-                    short_name: 'Gastos Viagem',
-                    description: 'Calculadora de combustível, energia elétrica, PHEV, portagens, rotas e histórico.',
-                    start_url: './',
-                    display: 'standalone',
-                    background_color: '#f8fafc',
-                    theme_color: '#0f766e',
-                    icons: [
-                        { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
-                        { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
-                    ]
-                };
-                const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
-                const manifestLink = document.createElement('link');
-                manifestLink.rel = 'manifest';
-                manifestLink.href = URL.createObjectURL(blob);
-                document.head.appendChild(manifestLink);
+                if ('serviceWorker' in navigator) {
+                    window.addEventListener('load', () => {
+                        navigator.serviceWorker.register('./sw.js').catch(() => {});
+                    });
+                }
             } catch (e) {}
         })();
 
