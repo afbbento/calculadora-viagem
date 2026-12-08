@@ -1,0 +1,3110 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <meta name="theme-color" content="#0f766e">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Gastos Viagem">
+    <meta name="description" content="Calculadora de gastos de combustível, energia elétrica, portagens, rotas com múltiplas paragens e divisão por passageiros.">
+    <title>Calculadora de Gastos de Combustível</title>
+    <!-- Pré-aquecimento DNS/TLS para pesquisa instantânea e carregamento rápido de mapas/rotas -->
+    <link rel="preconnect" href="https://photon.komoot.io" crossorigin>
+    <link rel="dns-prefetch" href="https://photon.komoot.io">
+    <link rel="preconnect" href="https://geocoding-api.open-meteo.com" crossorigin>
+    <link rel="dns-prefetch" href="https://geocoding-api.open-meteo.com">
+    <link rel="preconnect" href="https://router.project-osrm.org" crossorigin>
+    <link rel="dns-prefetch" href="https://router.project-osrm.org">
+    <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
+    <link rel="dns-prefetch" href="https://server.arcgisonline.com">
+    <!-- Carregar Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonte Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Leaflet CSS para visualização do mapa da rota -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        html, body {
+            overflow-x: hidden;
+            max-width: 100vw;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Evitar zoom automático em inputs no iOS Safari em ecrãs pequenos */
+        @media (max-width: 639px) {
+            input[type="text"],
+            input[type="number"],
+            input[type="month"],
+            select {
+                font-size: 16px !important;
+            }
+        }
+        .leaflet-container {
+            z-index: 10;
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation;
+        }
+        /* Barra de toque confortável em listas de sugestões no mobile */
+        .suggestion-item {
+            min-height: 44px;
+        }
+        /* Estilos otimizados para impressão e PDF */
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #0f172a !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            header {
+                background: #0f766e !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            section, .print-card {
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+                break-inside: avoid;
+            }
+            #summarySection {
+                background: #0f172a !important;
+                color: #ffffff !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            #mobileStickyBar {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased min-h-screen flex flex-col pb-24 lg:pb-0 transition-colors duration-200">
+
+    <!-- Cabeçalho -->
+    <header class="bg-gradient-to-r from-teal-800 to-emerald-800 dark:from-slate-900 dark:to-teal-950 text-white shadow-md border-b border-transparent dark:border-slate-800">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+                <div class="bg-white/15 p-2.5 rounded-xl backdrop-blur-sm shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 text-emerald-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 21h12M5 21V5a2 2 0 012-2h6a2 2 0 012 2v16M9 7h2m4 4h2a2 2 0 012 2v5a1.5 1.5 0 003 0V9.5l-2.5-2.5M19 7v2" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Calculadora de Gastos de Viagem</h1>
+                        <span class="text-[11px] font-semibold bg-emerald-400/20 text-emerald-200 border border-emerald-300/30 px-2 py-0.5 rounded-full">Guardado Auto</span>
+                    </div>
+                    <p class="text-teal-100 text-xs sm:text-sm mt-0.5">Combustível, Elétrico, PHEV, rotas, histórico mensal e navegação GPS</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 self-start lg:self-auto no-print">
+                <!-- Botão Modo Escuro -->
+                <button type="button" onclick="toggleDarkMode()" id="btnDarkMode" title="Alternar Modo Escuro / Claro"
+                    class="px-3 py-2 text-xs sm:text-sm font-medium bg-white/10 hover:bg-white/20 text-white rounded-xl transition flex items-center gap-1.5 border border-white/15 cursor-pointer">
+                    <span id="darkModeIcon">🌙</span>
+                    <span class="hidden sm:inline" id="darkModeText">Modo Escuro</span>
+                </button>
+
+                <!-- Exportar / Importar Backup JSON -->
+                <button type="button" onclick="exportBackupJSON()" title="Guardar cópia de segurança dos veículos e histórico"
+                    class="px-3 py-2 text-xs sm:text-sm font-medium bg-white/10 hover:bg-white/20 text-white rounded-xl transition flex items-center gap-1.5 border border-white/15 cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    Backup
+                </button>
+                <label title="Restaurar cópia de segurança (JSON)"
+                    class="px-3 py-2 text-xs sm:text-sm font-medium bg-white/10 hover:bg-white/20 text-white rounded-xl transition flex items-center gap-1.5 border border-white/15 cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    </svg>
+                    Restaurar
+                    <input type="file" id="importJsonInput" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+                </label>
+
+                <button type="button" onclick="openResetModal()"
+                    class="px-3 py-2 text-xs sm:text-sm font-medium bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 rounded-xl transition flex items-center gap-1.5 border border-rose-300/20 cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Repor
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex-1 w-full space-y-6">
+
+        <!-- Secção 1: Gestor de Perfis de Veículos -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+                <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-teal-100 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center text-xs font-extrabold">1</span>
+                    Veículo, Consumo Real e Custo de Energia
+                </h2>
+
+                <!-- Barra de Perfis de Veículos + Calculadora de Consumo -->
+                <div class="flex flex-wrap items-center gap-2 no-print">
+                    <select id="vehicleSelect" onchange="selectVehicle(this.value)"
+                        class="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-teal-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none cursor-pointer">
+                    </select>
+                    <button type="button" onclick="openConsumptionCalcModal()"
+                        class="px-3 py-1.5 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 rounded-xl text-xs font-semibold transition flex items-center gap-1 cursor-pointer">
+                        🧮 Calcular Consumo Real
+                    </button>
+                    <button type="button" onclick="createNewVehicle()"
+                        class="px-3 py-1.5 bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800/60 rounded-xl text-xs font-semibold transition flex items-center gap-1 cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                        Novo Veículo
+                    </button>
+                    <button type="button" id="deleteVehicleBtn" onclick="deleteCurrentVehicle()" title="Eliminar veículo selecionado"
+                        class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-transparent hover:border-rose-200 dark:hover:border-rose-800 rounded-xl transition cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Campos do Veículo Ativo -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                <!-- Nome do Perfil -->
+                <div class="bg-slate-50/80 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                    <label for="vehName" class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                        Nome do Veículo
+                    </label>
+                    <input type="text" id="vehName" placeholder="Ex: Carro Principal" oninput="updateActiveVehicle('name', this.value)"
+                        class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none transition">
+                </div>
+
+                <!-- Tipo de Energia -->
+                <div class="bg-slate-50/80 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                    <label for="vehType" class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                        Motorização
+                    </label>
+                    <select id="vehType" onchange="updateActiveVehicle('energyType', this.value)"
+                        class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none transition cursor-pointer">
+                        <option value="fuel">Combustível (L / €)</option>
+                        <option value="electric">Elétrico (kWh / €)</option>
+                        <option value="phev">Híbrido Plug-in (PHEV)</option>
+                    </select>
+                </div>
+
+                <!-- Consumo Médio -->
+                <div class="bg-slate-50/80 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                    <label for="vehConsumption" id="lblConsumptionTitle" class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                        Consumo Médio
+                    </label>
+                    <div class="relative flex items-center">
+                        <input type="text" inputmode="decimal" id="vehConsumption" placeholder="Ex: 6,5" oninput="updateActiveVehicle('consumption', this.value)"
+                            class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none transition pr-24">
+                        <span id="unitConsumptionLabel" class="absolute right-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400 pointer-events-none">L / 100 km</span>
+                    </div>
+                </div>
+
+                <!-- Preço por Unidade -->
+                <div class="bg-slate-50/80 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                    <label for="vehPrice" id="lblPriceTitle" class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                        Preço Unitário
+                    </label>
+                    <div class="relative flex items-center">
+                        <input type="text" inputmode="decimal" id="vehPrice" placeholder="Ex: 1,899" oninput="updateActiveVehicle('price', this.value)"
+                            class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none transition pr-16">
+                        <span id="unitPriceLabel" class="absolute right-3 text-[11px] font-semibold text-teal-700 dark:text-teal-400 pointer-events-none">€ / L</span>
+                    </div>
+                </div>
+
+                <!-- Desgaste / Manutenção por km -->
+                <div class="bg-slate-50/80 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                    <label for="vehWear" class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                        Desgaste (Opcional)
+                    </label>
+                    <div class="relative flex items-center">
+                        <input type="text" inputmode="decimal" id="vehWear" placeholder="0,00" oninput="updateActiveVehicle('wearPerKm', this.value)"
+                            class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none transition pr-16">
+                        <span class="absolute right-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400 pointer-events-none">€ / km</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Campos Específicos para Híbrido Plug-in (PHEV) -->
+            <div id="phevExtraFields" class="hidden grid-cols-1 sm:grid-cols-3 gap-3.5 mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-slate-800">
+                <div class="bg-teal-50/60 dark:bg-teal-950/30 p-3.5 rounded-xl border border-teal-200/80 dark:border-teal-800/60">
+                    <label for="vehEvRange" class="block text-[11px] font-semibold text-teal-800 dark:text-teal-300 uppercase tracking-wider mb-1">
+                        Autonomia Elétrica (Carga)
+                    </label>
+                    <div class="relative flex items-center">
+                        <input type="text" inputmode="decimal" id="vehEvRange" placeholder="Ex: 50" oninput="updateActiveVehicle('evRangeKm', this.value)"
+                            class="w-full bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none pr-12">
+                        <span class="absolute right-3 text-[11px] font-semibold text-teal-700 dark:text-teal-400 pointer-events-none">km</span>
+                    </div>
+                </div>
+                <div class="bg-teal-50/60 dark:bg-teal-950/30 p-3.5 rounded-xl border border-teal-200/80 dark:border-teal-800/60">
+                    <label for="vehEvConsumption" class="block text-[11px] font-semibold text-teal-800 dark:text-teal-300 uppercase tracking-wider mb-1">
+                        Consumo Elétrico (PHEV)
+                    </label>
+                    <div class="relative flex items-center">
+                        <input type="text" inputmode="decimal" id="vehEvConsumption" placeholder="Ex: 16,0" oninput="updateActiveVehicle('evConsumption', this.value)"
+                            class="w-full bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none pr-24">
+                        <span class="absolute right-3 text-[11px] font-semibold text-teal-700 dark:text-teal-400 pointer-events-none">kWh / 100 km</span>
+                    </div>
+                </div>
+                <div class="bg-teal-50/60 dark:bg-teal-950/30 p-3.5 rounded-xl border border-teal-200/80 dark:border-teal-800/60">
+                    <label for="vehEvPrice" class="block text-[11px] font-semibold text-teal-800 dark:text-teal-300 uppercase tracking-wider mb-1">
+                        Preço Eletricidade
+                    </label>
+                    <div class="relative flex items-center">
+                        <input type="text" inputmode="decimal" id="vehEvPrice" placeholder="Ex: 0,22" oninput="updateActiveVehicle('evPrice', this.value)"
+                            class="w-full bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none pr-16">
+                        <span class="absolute right-3 text-[11px] font-semibold text-teal-700 dark:text-teal-400 pointer-events-none">€ / kWh</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Secção 2: Separadores de Planeamento -->
+        <section class="space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-teal-100 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300 flex items-center justify-center text-xs font-extrabold">2</span>
+                        Planeamento de Viagens e Histórico
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">Calcula rotas com ou sem autoestradas, otimiza paragens, abre no GPS ou consulta o teu registo mensal.</p>
+                </div>
+
+                <!-- Separadores de Modo (rolagem horizontal suave sem barra feia em ecrãs muito estreitos) -->
+                <div class="flex overflow-x-auto no-scrollbar bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl w-full lg:w-auto self-start lg:self-auto no-print gap-1">
+                    <button type="button" id="tabIndependent" onclick="switchPlanningMode('independent')"
+                        class="px-3 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap flex-1 sm:flex-initial bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 shadow-sm">
+                        Destinos Independentes
+                    </button>
+                    <button type="button" id="tabMulti" onclick="switchPlanningMode('multi')"
+                        class="px-3 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap flex-1 sm:flex-initial text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+                        Rota Múltiplas Paragens
+                    </button>
+                    <button type="button" id="tabHistory" onclick="switchPlanningMode('history')"
+                        class="px-3 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap flex-1 sm:flex-initial text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+                        📅 Histórico <span id="historyBadgeCount" class="text-[10px] bg-teal-600 text-white px-1.5 py-0.2 rounded-full">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- VISTA A: DESTINOS INDEPENDENTES -->
+            <div id="viewIndependent" class="space-y-4">
+                <div class="flex justify-stretch sm:justify-end no-print">
+                    <button type="button" onclick="addDestination()"
+                        class="w-full sm:w-auto px-4 py-3 sm:py-2.5 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                        Adicionar Destino
+                    </button>
+                </div>
+
+                <div id="destinationsContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <!-- Cartões renderizados via JS -->
+                </div>
+            </div>
+
+            <!-- VISTA B: ROTA COM MÚLTIPLAS PARAGENS -->
+            <div id="viewMulti" class="hidden space-y-4">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Itinerário Encadeado</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Define o ponto de partida e as paragens seguintes ou otimiza automaticamente a ordem.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 no-print">
+                            <button type="button" onclick="optimizeMultiStopRoute()" id="btnOptimizeMulti"
+                                class="px-3.5 py-2 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+                                ✨ Otimizar Ordem (Mais Curta)
+                            </button>
+                            <button type="button" onclick="addMultiStop()"
+                                class="px-3.5 py-2 bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                                </svg>
+                                Adicionar Paragem
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Lista de Pontos / Paragens -->
+                    <div id="multiStopsContainer" class="space-y-3">
+                        <!-- Renderizado via JS -->
+                    </div>
+
+                    <!-- Opções e Botão Calcular Rota Encadeada -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <label class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 cursor-pointer select-none transition">
+                            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Regressar à partida</span>
+                            <input type="checkbox" id="multiReturnToStart" onchange="toggleMultiReturn(this.checked)"
+                                class="w-4 h-4 rounded text-teal-600 border-slate-300 focus:ring-teal-500 cursor-pointer">
+                        </label>
+
+                        <label class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 cursor-pointer select-none transition">
+                            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Evitar autoestradas</span>
+                            <input type="checkbox" id="multiAvoidMotorways" onchange="toggleMultiAvoidMotorways(this.checked)"
+                                class="w-4 h-4 rounded text-teal-600 border-slate-300 focus:ring-teal-500 cursor-pointer">
+                        </label>
+
+                        <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2">
+                            <label for="multiTolls" class="text-xs font-semibold text-slate-600 dark:text-slate-300 shrink-0">Portagens (€):</label>
+                            <input type="text" inputmode="decimal" id="multiTolls" placeholder="0,00" oninput="updateMultiTolls(this.value)"
+                                class="w-24 text-right bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600 rounded-lg px-2.5 py-1 text-sm font-bold text-slate-900 dark:text-white outline-none">
+                        </div>
+
+                        <button type="button" id="btnCalcMulti" onclick="calculateMultiStopRoute()"
+                            class="py-2.5 px-4 bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer no-print">
+                            Calcular Itinerário
+                        </button>
+                    </div>
+
+                    <!-- Mensagem de erro da rota encadeada -->
+                    <div id="multiErrorBox" class="hidden bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs rounded-xl px-3.5 py-2.5"></div>
+
+                    <!-- Detalhe por Troço + Links GPS + Mapa -->
+                    <div id="multiResultsWrapper" class="hidden space-y-4 pt-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-3 no-print">
+                            <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Abrir itinerário completo na navegação GPS:</span>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="openMultiInGoogleMaps()"
+                                    class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition cursor-pointer">
+                                    📍 Google Maps
+                                </button>
+                                <button type="button" onclick="openMultiInWaze()"
+                                    class="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold rounded-lg transition cursor-pointer">
+                                    🚙 Waze (Destino)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="multiLegsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                            <!-- Troços individuais -->
+                        </div>
+
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between text-xs no-print">
+                                <span class="font-semibold text-slate-600 dark:text-slate-300">Mapa Interativo do Itinerário</span>
+                                <div class="flex items-center gap-3">
+                                    <button type="button" onclick="centerMultiMap()"
+                                        class="text-teal-700 dark:text-teal-400 hover:underline font-semibold cursor-pointer">
+                                        Centrar percurso
+                                    </button>
+                                    <button type="button" onclick="toggleMultiMapVisibility()" id="btnToggleMultiMap"
+                                        class="text-teal-700 dark:text-teal-400 hover:underline font-semibold cursor-pointer">
+                                        Ocultar mapa
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="multiMapContainer">
+                                <div id="multiMap" class="w-full h-64 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VISTA C: HISTÓRICO MENSAL DE VIAGENS -->
+            <div id="viewHistory" class="hidden space-y-4">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Registo Mensal de Deslocações</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Consulta os gastos guardados por mês para controlo pessoal ou reembolsos.</p>
+                        </div>
+                        <div class="flex items-center gap-2 no-print">
+                            <input type="month" id="historyMonthFilter" onchange="renderHistoryView()"
+                                class="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white outline-none">
+                            <button type="button" onclick="clearHistoryMonth()"
+                                class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-semibold transition cursor-pointer">
+                                Limpar Mês
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Resumo do Mês Selecionado -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700">
+                            <span class="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400 block">Viagens no Mês</span>
+                            <span id="histMonthTrips" class="text-xl font-extrabold text-slate-900 dark:text-white">0</span>
+                        </div>
+                        <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700">
+                            <span class="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400 block">Distância Acumulada</span>
+                            <span id="histMonthDist" class="text-xl font-extrabold text-slate-900 dark:text-white">0,0 km</span>
+                        </div>
+                        <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700">
+                            <span class="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400 block">Portagens no Mês</span>
+                            <span id="histMonthTolls" class="text-xl font-extrabold text-amber-600 dark:text-amber-400">0,00 €</span>
+                        </div>
+                        <div class="bg-emerald-50 dark:bg-emerald-950/40 p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800">
+                            <span class="text-[11px] font-semibold uppercase text-emerald-800 dark:text-emerald-300 block">Total Gasto no Mês</span>
+                            <span id="histMonthTotal" class="text-xl font-extrabold text-emerald-700 dark:text-emerald-400">0,00 €</span>
+                        </div>
+                    </div>
+
+                    <!-- Lista de Viagens Registadas -->
+                    <div id="historyListContainer" class="space-y-2.5">
+                        <!-- Renderizado via JS -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Secção 3: Resumo Total Real, Comparador de Veículos, Passageiros e Exportação -->
+        <section id="summarySection" class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl shadow-md p-5 sm:p-6 space-y-5 border border-slate-800">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-xs font-extrabold">∑</span>
+                        <span id="summaryModeTitle">Resumo Total (Destinos Independentes)</span>
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Inclui energia/combustível, portagens/extras e desgaste do veículo selecionado.</p>
+                </div>
+
+                <!-- Botões de Partilha, Histórico e Exportação -->
+                <div class="flex flex-wrap items-center gap-2 no-print">
+                    <button type="button" onclick="saveCurrentSummaryToHistory()"
+                        class="px-3.5 py-2 bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs">
+                        📌 Guardar no Histórico
+                    </button>
+                    <button type="button" onclick="copySummaryToClipboard()"
+                        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+                        Copiar (WhatsApp)
+                    </button>
+                    <button type="button" onclick="exportToCSV()"
+                        class="px-3.5 py-2 bg-white/10 hover:bg-white/15 text-slate-100 text-xs font-semibold rounded-xl border border-white/10 transition flex items-center gap-1.5 cursor-pointer">
+                        CSV
+                    </button>
+                    <button type="button" onclick="window.print()"
+                        class="px-3.5 py-2 bg-white/10 hover:bg-white/15 text-slate-100 text-xs font-semibold rounded-xl border border-white/10 transition flex items-center gap-1.5 cursor-pointer">
+                        PDF
+                    </button>
+                </div>
+            </div>
+
+            <!-- Grelha de Métricas Totais -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+                <div class="bg-white/5 border border-white/10 rounded-xl p-3.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">Distância Total</span>
+                    <span id="totalDistanceDisplay" class="text-xl sm:text-2xl font-extrabold text-white">0,0 km</span>
+                </div>
+
+                <div class="bg-white/5 border border-white/10 rounded-xl p-3.5">
+                    <span id="totalEnergyTitle" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">Combustível Total</span>
+                    <span id="totalEnergyDisplay" class="text-xl sm:text-2xl font-extrabold text-teal-300">0,00 L</span>
+                    <span id="phevBreakdownSubtext" class="hidden text-[11px] text-emerald-300 mt-0.5">0,00 kWh + 0,00 L</span>
+                </div>
+
+                <div class="bg-white/5 border border-white/10 rounded-xl p-3.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">Energia + Desgaste</span>
+                    <span id="totalEnergyAndWearDisplay" class="text-xl sm:text-2xl font-extrabold text-slate-100">0,00 €</span>
+                    <span id="wearSubtext" class="block text-[11px] text-slate-400 mt-0.5">Inclui 0,00 € desgaste</span>
+                </div>
+
+                <div class="bg-white/5 border border-white/10 rounded-xl p-3.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">Portagens / Extras</span>
+                    <span id="totalTollsDisplay" class="text-xl sm:text-2xl font-extrabold text-amber-300">0,00 €</span>
+                </div>
+
+                <div class="col-span-2 sm:col-span-1 bg-emerald-500/15 border border-emerald-400/30 rounded-xl p-3.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300 block mb-1">Custo Total Real</span>
+                    <span id="totalCostDisplay" class="text-2xl sm:text-3xl font-extrabold text-emerald-400">0,00 €</span>
+                </div>
+            </div>
+
+            <!-- Comparador Lado a Lado entre os Veículos Guardados -->
+            <div id="vehicleComparisonBox" class="hidden bg-white/5 border border-white/10 rounded-xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-teal-300">⚖️ Comparação entre os teus veículos (para esta distância e portagens)</span>
+                    <span class="text-[11px] text-slate-400">Clica num veículo para o ativar</span>
+                </div>
+                <div id="vehicleComparisonGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    <!-- Cartões de comparação renderizados via JS -->
+                </div>
+            </div>
+
+            <!-- Barra de Divisão de Despesas por Passageiros -->
+            <div class="bg-white/5 border border-white/10 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-teal-500/20 text-teal-300 flex items-center justify-center shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <span class="text-sm font-bold text-white block">Dividir despesas por passageiros</span>
+                        <span class="text-xs text-slate-400">Calcula o valor a pagar por cada pessoa na viagem (1 a 9 pessoas)</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between sm:justify-end gap-4">
+                    <div class="flex items-center gap-1.5 bg-slate-950/60 border border-white/10 rounded-xl p-1 no-print">
+                        <button type="button" onclick="changePassengers(-1)"
+                            class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center transition cursor-pointer">−</button>
+                        <span id="passengersCountDisplay" class="w-10 text-center text-sm font-extrabold text-white">1</span>
+                        <button type="button" onclick="changePassengers(1)"
+                            class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center transition cursor-pointer">+</button>
+                    </div>
+
+                    <div class="text-right">
+                        <span class="text-[11px] uppercase tracking-wider text-teal-300 font-semibold block">Custo por pessoa</span>
+                        <span id="costPerPersonDisplay" class="text-xl sm:text-2xl font-extrabold text-white">0,00 €</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Rodapé -->
+    <footer class="bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 mt-10 py-5 no-print">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-2 text-center sm:text-left">
+            <p>Calculadora de Gastos de Viagem — Dados guardados localmente no navegador com suporte Backup JSON.</p>
+            <p class="text-slate-400">Dica: No telemóvel, usa "Adicionar ao ecrã principal" para instalar como App.</p>
+        </div>
+    </footer>
+
+    <!-- Barra Fixa Inferior para Mobile (Acesso rápido ao Custo Total e Resumo) -->
+    <div id="mobileStickyBar" class="fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur-md text-white border-t border-white/10 px-4 py-2.5 z-40 flex items-center justify-between gap-3 lg:hidden no-print shadow-2xl">
+        <div class="min-w-0">
+            <div class="flex items-center gap-2">
+                <span class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Total Real</span>
+                <span id="mobileStickyDist" class="text-[11px] text-slate-300 truncate">0,0 km</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+                <span id="mobileStickyCost" class="text-lg font-extrabold text-emerald-400">0,00 €</span>
+                <span id="mobileStickyPerPerson" class="text-[11px] text-teal-200 truncate"></span>
+            </div>
+        </div>
+        <button type="button" onclick="scrollToSummarySection()"
+            class="px-3.5 py-2 bg-teal-600 active:bg-teal-700 text-white text-xs font-bold rounded-xl shrink-0 cursor-pointer">
+            Ver Resumo ↑
+        </button>
+    </div>
+
+    <!-- Modal Calculadora de Consumo Real -->
+    <div id="consumptionCalcModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h3 class="text-base font-bold text-slate-900 dark:text-white">🧮 Calculadora de Consumo Real</h3>
+                <button type="button" onclick="closeConsumptionCalcModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Introduz os litros (ou kWh) abastecidos até atestar e os quilómetros percorridos desde o último abastecimento.</p>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Abastecido (L / kWh)</label>
+                    <input type="text" inputmode="decimal" id="calcRealLiters" placeholder="Ex: 38,5" oninput="previewRealConsumption()"
+                        class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Distância feita (km)</label>
+                    <input type="text" inputmode="decimal" id="calcRealKm" placeholder="Ex: 620" oninput="previewRealConsumption()"
+                        class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none">
+                </div>
+            </div>
+            <div class="bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded-xl p-3 text-center">
+                <span class="text-xs text-teal-800 dark:text-teal-300 block">Consumo Médio Calculado</span>
+                <span id="calcRealResultPreview" class="text-2xl font-extrabold text-teal-700 dark:text-teal-400">0,00 / 100 km</span>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeConsumptionCalcModal()"
+                    class="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                    Cancelar
+                </button>
+                <button type="button" onclick="applyRealConsumptionToVehicle()"
+                    class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition cursor-pointer">
+                    Aplicar ao Veículo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Confirmação para Repor Dados -->
+    <div id="resetModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex items-center gap-3 text-rose-600">
+                <div class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-slate-900 dark:text-white">Repor todos os dados?</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Esta ação apaga os veículos guardados, destinos, rotas e histórico.</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeResetModal()"
+                    class="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                    Cancelar
+                </button>
+                <button type="button" onclick="confirmResetAll()"
+                    class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition cursor-pointer">
+                    Sim, repor tudo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notificação Toast -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50 border border-white/10">
+        Mensagem
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <script>
+        // =========================================================================
+        // 1. CONFIGURAÇÃO PWA DINÂMICA (Manifest + Ícone SVG embutido para GitHub Pages)
+        // =========================================================================
+        (function setupPWA() {
+            try {
+                const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f766e"/><path d="M136 400h192M168 400V144a32 32 0 0132-32h96a32 32 0 0132 32v256M224 176h48m64 64h24a24 24 0 0124 24v88a24 24 0 0048 0V200l-40-40" fill="none" stroke="#6ee7b7" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+                const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+                const appleIcon = document.createElement('link');
+                appleIcon.rel = 'apple-touch-icon';
+                appleIcon.href = iconUrl;
+                document.head.appendChild(appleIcon);
+
+                const manifestObj = {
+                    name: 'Calculadora de Gastos de Viagem',
+                    short_name: 'Gastos Viagem',
+                    description: 'Calculadora de combustível, energia elétrica, PHEV, portagens, rotas e histórico.',
+                    start_url: './',
+                    display: 'standalone',
+                    background_color: '#f8fafc',
+                    theme_color: '#0f766e',
+                    icons: [
+                        { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
+                        { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
+                    ]
+                };
+                const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                const manifestLink = document.createElement('link');
+                manifestLink.rel = 'manifest';
+                manifestLink.href = URL.createObjectURL(blob);
+                document.head.appendChild(manifestLink);
+            } catch (e) {}
+        })();
+
+        // =========================================================================
+        // 2. CONFIGURAÇÃO DE CAMADAS DO MAPA (ArcGIS World Street Map + OpenTopoMap)
+        // =========================================================================
+        const ARCGIS_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+        const OPENTOPO_TILE_URL = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+
+        function attachResilientBaseLayers(map) {
+            const arcgisLayer = L.tileLayer(ARCGIS_TILE_URL, {
+                maxZoom: 19,
+                attribution: '&copy; Esri, ArcGIS'
+            });
+
+            const topoLayer = L.tileLayer(OPENTOPO_TILE_URL, {
+                maxZoom: 17,
+                attribution: '&copy; OpenTopoMap'
+            });
+
+            let switchedToFallback = false;
+            arcgisLayer.on('tileerror', () => {
+                if (!switchedToFallback) {
+                    switchedToFallback = true;
+                    if (map.hasLayer(arcgisLayer)) {
+                        map.removeLayer(arcgisLayer);
+                    }
+                    topoLayer.addTo(map);
+                }
+            });
+
+            arcgisLayer.addTo(map);
+
+            L.control.layers(
+                {
+                    'Estradas (ArcGIS)': arcgisLayer,
+                    'Topográfico (OpenTopoMap)': topoLayer
+                },
+                null,
+                { position: 'topright', collapsed: true }
+            ).addTo(map);
+        }
+
+        // =========================================================================
+        // 3. ESTADO DA APLICAÇÃO E PERSISTÊNCIA (localStorage)
+        // =========================================================================
+        const STORAGE_KEY = 'calc_gastos_viagem_v4';
+
+        let state = {
+            darkMode: false,
+            planningMode: 'independent', // 'independent' | 'multi' | 'history'
+            passengers: 1,
+            vehicles: [],
+            activeVehicleId: null,
+            destinations: [],
+            history: [],
+            multiRoute: {
+                stops: [],
+                returnToStart: false,
+                avoidMotorways: false,
+                tolls: '',
+                legs: [],
+                totalDistanceKm: 0,
+                totalDurationSec: 0,
+                geometry: null,
+                showMap: true
+            }
+        };
+
+        const searchTimers = {};
+        const searchControllers = {};
+        const searchResultsCache = new Map();
+        const activeDropdownState = {};
+        const RECENT_PLACES_KEY = 'calc_gastos_recent_places_v1';
+        let recentPlaces = [];
+
+        const leafletMaps = {};
+        const leafletBounds = {};
+        let multiLeafletMap = null;
+        let multiLeafletBounds = null;
+
+        function loadRecentPlaces() {
+            try {
+                const raw = localStorage.getItem(RECENT_PLACES_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) recentPlaces = parsed.slice(0, 12);
+                }
+            } catch (e) {}
+        }
+
+        function saveRecentPlace(placeObj) {
+            if (!placeObj || !placeObj.shortName) return;
+            try {
+                recentPlaces = [
+                    placeObj,
+                    ...recentPlaces.filter(p => p.shortName.toLowerCase() !== placeObj.shortName.toLowerCase())
+                ].slice(0, 12);
+                localStorage.setItem(RECENT_PLACES_KEY, JSON.stringify(recentPlaces));
+            } catch (e) {}
+        }
+
+        function uid(prefix = 'id') {
+            return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        }
+
+        function createDefaultVehicle(name = 'Carro Principal', energyType = 'fuel', consumption = '6,5', price = '1,899', wearPerKm = '') {
+            return {
+                id: uid('veh'),
+                name,
+                energyType,
+                consumption,
+                price,
+                wearPerKm,
+                evRangeKm: '50',
+                evConsumption: '16,0',
+                evPrice: '0,22'
+            };
+        }
+
+        function createEmptyDestination(index = 1) {
+            return {
+                id: uid('dest'),
+                name: `Destino ${index}`,
+                customName: false,
+                mode: 'address',
+                originQuery: '',
+                destQuery: '',
+                originCoords: null,
+                destCoords: null,
+                distance: '',
+                durationSec: 0,
+                roundTrip: true,
+                avoidMotorways: false,
+                tolls: '',
+                alternatives: [],
+                selectedAltIndex: 0,
+                routeGeometry: null,
+                showMap: true,
+                loading: false,
+                gpsLoading: false,
+                errorMsg: ''
+            };
+        }
+
+        function createEmptyStop(query = '') {
+            return {
+                id: uid('stop'),
+                query,
+                coords: null
+            };
+        }
+
+        function initDefaultState() {
+            const v1 = createDefaultVehicle('Carro Principal', 'fuel', '6,5', '1,899', '');
+            state = {
+                darkMode: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches,
+                planningMode: 'independent',
+                passengers: 1,
+                vehicles: [v1],
+                activeVehicleId: v1.id,
+                destinations: [createEmptyDestination(1)],
+                history: [],
+                multiRoute: {
+                    stops: [createEmptyStop(''), createEmptyStop('')],
+                    returnToStart: false,
+                    avoidMotorways: false,
+                    tolls: '',
+                    legs: [],
+                    totalDistanceKm: 0,
+                    totalDurationSec: 0,
+                    geometry: null,
+                    showMap: true
+                }
+            };
+        }
+
+        function saveState() {
+            try {
+                const serializable = {
+                    darkMode: !!state.darkMode,
+                    planningMode: state.planningMode,
+                    passengers: state.passengers,
+                    vehicles: state.vehicles,
+                    activeVehicleId: state.activeVehicleId,
+                    destinations: state.destinations.map(d => ({
+                        ...d,
+                        loading: false,
+                        gpsLoading: false,
+                        errorMsg: ''
+                    })),
+                    history: state.history || [],
+                    multiRoute: state.multiRoute
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
+            } catch (e) {}
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('calc_gastos_viagem_v3');
+                if (!raw) {
+                    initDefaultState();
+                    return;
+                }
+                const parsed = JSON.parse(raw);
+                if (!parsed || !Array.isArray(parsed.vehicles) || parsed.vehicles.length === 0) {
+                    initDefaultState();
+                    return;
+                }
+                state = {
+                    darkMode: !!parsed.darkMode,
+                    planningMode: parsed.planningMode || 'independent',
+                    passengers: Math.max(1, Math.min(9, parseInt(parsed.passengers, 10) || 1)),
+                    vehicles: parsed.vehicles.map(v => ({
+                        evRangeKm: '50',
+                        evConsumption: '16,0',
+                        evPrice: '0,22',
+                        ...v
+                    })),
+                    activeVehicleId: parsed.activeVehicleId || parsed.vehicles[0].id,
+                    destinations: Array.isArray(parsed.destinations) && parsed.destinations.length > 0
+                        ? parsed.destinations.map(d => ({ avoidMotorways: false, ...d }))
+                        : [createEmptyDestination(1)],
+                    history: Array.isArray(parsed.history) ? parsed.history : [],
+                    multiRoute: parsed.multiRoute && Array.isArray(parsed.multiRoute.stops) && parsed.multiRoute.stops.length >= 2
+                        ? { avoidMotorways: false, ...parsed.multiRoute }
+                        : {
+                            stops: [createEmptyStop(''), createEmptyStop('')],
+                            returnToStart: false,
+                            avoidMotorways: false,
+                            tolls: '',
+                            legs: [],
+                            totalDistanceKm: 0,
+                            totalDurationSec: 0,
+                            geometry: null,
+                            showMap: true
+                        }
+                };
+            } catch (e) {
+                initDefaultState();
+            }
+        }
+
+        // =========================================================================
+        // 4. MODO ESCURO, BACKUP JSON E UTILITÁRIOS
+        // =========================================================================
+        function applyDarkModeUI() {
+            const html = document.documentElement;
+            const icon = document.getElementById('darkModeIcon');
+            const text = document.getElementById('darkModeText');
+            if (state.darkMode) {
+                html.classList.add('dark');
+                if (icon) icon.textContent = '☀️';
+                if (text) text.textContent = 'Modo Claro';
+            } else {
+                html.classList.remove('dark');
+                if (icon) icon.textContent = '🌙';
+                if (text) text.textContent = 'Modo Escuro';
+            }
+        }
+
+        function toggleDarkMode() {
+            state.darkMode = !state.darkMode;
+            saveState();
+            applyDarkModeUI();
+        }
+
+        function exportBackupJSON() {
+            const dataStr = JSON.stringify(state, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `backup_gastos_viagem_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON exportado com sucesso!');
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (!imported || !Array.isArray(imported.vehicles) || imported.vehicles.length === 0) {
+                        throw new Error('Ficheiro inválido');
+                    }
+                    state = {
+                        ...state,
+                        ...imported
+                    };
+                    saveState();
+                    applyDarkModeUI();
+                    renderVehicleUI();
+                    renderDestinations();
+                    updatePlanningModeUI();
+                    recalculate();
+                    showToast('Backup restaurado com sucesso!');
+                } catch (err) {
+                    showToast('Erro: Ficheiro de backup inválido.');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function parseNum(value) {
+            if (typeof value === 'number') return isNaN(value) ? 0 : value;
+            if (!value) return 0;
+            const cleaned = String(value).trim().replace(/\s+/g, '').replace(',', '.');
+            const num = parseFloat(cleaned);
+            return isNaN(num) || num < 0 ? 0 : num;
+        }
+
+        function formatNumber(num, decimals = 2) {
+            return num.toLocaleString('pt-PT', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        function formatDuration(seconds) {
+            if (!seconds || seconds <= 0) return '';
+            const totalMin = Math.round(seconds / 60);
+            if (totalMin < 60) return `${totalMin} min`;
+            const hours = Math.floor(totalMin / 60);
+            const mins = totalMin % 60;
+            return mins > 0 ? `${hours}h ${mins}min` : `${hours}h`;
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('opacity-0');
+            toast.classList.add('opacity-100');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }, 3000);
+        }
+
+        // =========================================================================
+        // 5. CÁLCULO DE ENERGIA POR VEÍCULO (COMBUSTÍVEL, ELÉTRICO E PHEV)
+        // =========================================================================
+        function computeVehicleTripCost(veh, distanceKm, tollsCost = 0) {
+            const wearPerKm = parseNum(veh.wearPerKm);
+            const wearCost = distanceKm * wearPerKm;
+
+            if (veh.energyType === 'phev') {
+                const evRange = parseNum(veh.evRangeKm);
+                const evCons = parseNum(veh.evConsumption);
+                const evPrice = parseNum(veh.evPrice);
+                const fuelCons = parseNum(veh.consumption);
+                const fuelPrice = parseNum(veh.price);
+
+                const evKm = Math.min(distanceKm, evRange);
+                const fuelKm = Math.max(0, distanceKm - evRange);
+
+                const kwhUsed = (evKm / 100) * evCons;
+                const litersUsed = (fuelKm / 100) * fuelCons;
+                const energyCost = (kwhUsed * evPrice) + (litersUsed * fuelPrice);
+
+                return {
+                    energyUsed: litersUsed,
+                    kwhUsed,
+                    litersUsed,
+                    energyUnit: 'L',
+                    energyCost,
+                    wearCost,
+                    tollsCost,
+                    totalCost: energyCost + wearCost + tollsCost,
+                    isPhev: true
+                };
+            }
+
+            const cons = parseNum(veh.consumption);
+            const price = parseNum(veh.price);
+            const energyUsed = (distanceKm / 100) * cons;
+            const energyCost = energyUsed * price;
+            const energyUnit = veh.energyType === 'electric' ? 'kWh' : 'L';
+
+            return {
+                energyUsed,
+                kwhUsed: veh.energyType === 'electric' ? energyUsed : 0,
+                litersUsed: veh.energyType === 'fuel' ? energyUsed : 0,
+                energyUnit,
+                energyCost,
+                wearCost,
+                tollsCost,
+                totalCost: energyCost + wearCost + tollsCost,
+                isPhev: false
+            };
+        }
+
+        // =========================================================================
+        // 6. GESTÃO DE PERFIS DE VEÍCULOS E CALCULADORA DE CONSUMO REAL
+        // =========================================================================
+        function getActiveVehicle() {
+            return state.vehicles.find(v => v.id === state.activeVehicleId) || state.vehicles[0];
+        }
+
+        function renderVehicleUI() {
+            const select = document.getElementById('vehicleSelect');
+            select.innerHTML = '';
+            state.vehicles.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v.id;
+                const unit = v.energyType === 'electric' ? 'kWh' : 'L';
+                const tag = v.energyType === 'phev' ? ' [PHEV]' : '';
+                opt.textContent = `${v.name || 'Sem nome'}${tag} (${v.consumption || '0'} ${unit}/100km)`;
+                if (v.id === state.activeVehicleId) opt.selected = true;
+                select.appendChild(opt);
+            });
+
+            const active = getActiveVehicle();
+            document.getElementById('vehName').value = active.name || '';
+            document.getElementById('vehType').value = active.energyType || 'fuel';
+            document.getElementById('vehConsumption').value = active.consumption || '';
+            document.getElementById('vehPrice').value = active.price || '';
+            document.getElementById('vehWear').value = active.wearPerKm || '';
+            document.getElementById('vehEvRange').value = active.evRangeKm || '50';
+            document.getElementById('vehEvConsumption').value = active.evConsumption || '16,0';
+            document.getElementById('vehEvPrice').value = active.evPrice || '0,22';
+
+            const isElec = active.energyType === 'electric';
+            const isPhev = active.energyType === 'phev';
+
+            document.getElementById('lblConsumptionTitle').textContent = isPhev ? 'Consumo Combustível' : 'Consumo Médio';
+            document.getElementById('lblPriceTitle').textContent = isPhev ? 'Preço Combustível' : 'Preço Unitário';
+            document.getElementById('unitConsumptionLabel').textContent = isElec ? 'kWh / 100 km' : 'L / 100 km';
+            document.getElementById('unitPriceLabel').textContent = isElec ? '€ / kWh' : '€ / L';
+            document.getElementById('totalEnergyTitle').textContent = isElec ? 'Energia Total' : (isPhev ? 'Combustível + kWh' : 'Combustível Total');
+
+            const phevBox = document.getElementById('phevExtraFields');
+            if (isPhev) {
+                phevBox.classList.remove('hidden');
+                phevBox.classList.add('grid');
+            } else {
+                phevBox.classList.add('hidden');
+                phevBox.classList.remove('grid');
+            }
+
+            const delBtn = document.getElementById('deleteVehicleBtn');
+            delBtn.disabled = state.vehicles.length <= 1;
+            delBtn.classList.toggle('opacity-40', state.vehicles.length <= 1);
+        }
+
+        function selectVehicle(id) {
+            state.activeVehicleId = id;
+            saveState();
+            renderVehicleUI();
+            if (state.planningMode === 'multi' && state.multiRoute.legs.length > 0) {
+                renderMultiResults();
+            }
+            recalculate();
+        }
+
+        function createNewVehicle() {
+            const count = state.vehicles.length + 1;
+            const nv = createDefaultVehicle(`Veículo ${count}`, 'fuel', '6,0', '1,850', '');
+            state.vehicles.push(nv);
+            state.activeVehicleId = nv.id;
+            saveState();
+            renderVehicleUI();
+            recalculate();
+            showToast(`Novo perfil "${nv.name}" criado.`);
+        }
+
+        function deleteCurrentVehicle() {
+            if (state.vehicles.length <= 1) return;
+            const active = getActiveVehicle();
+            state.vehicles = state.vehicles.filter(v => v.id !== active.id);
+            state.activeVehicleId = state.vehicles[0].id;
+            saveState();
+            renderVehicleUI();
+            recalculate();
+            showToast('Perfil de veículo removido.');
+        }
+
+        function updateActiveVehicle(field, value) {
+            const active = getActiveVehicle();
+            active[field] = value;
+            saveState();
+
+            if (field === 'energyType') {
+                if (value === 'electric' && active.price === '1,899') {
+                    active.price = '0,25';
+                    active.consumption = '15,5';
+                } else if (value === 'fuel' && active.price === '0,25') {
+                    active.price = '1,899';
+                    active.consumption = '6,5';
+                }
+                renderVehicleUI();
+            } else if (field === 'name' || field === 'consumption') {
+                const select = document.getElementById('vehicleSelect');
+                const opt = select.querySelector(`option[value="${active.id}"]`);
+                if (opt) {
+                    const unit = active.energyType === 'electric' ? 'kWh' : 'L';
+                    const tag = active.energyType === 'phev' ? ' [PHEV]' : '';
+                    opt.textContent = `${active.name || 'Sem nome'}${tag} (${active.consumption || '0'} ${unit}/100km)`;
+                }
+            }
+
+            if (state.planningMode === 'multi' && state.multiRoute.legs.length > 0) {
+                renderMultiResults();
+            }
+            recalculate();
+        }
+
+        // Calculadora de Consumo Real Modal
+        let calculatedRealConsumptionValue = 0;
+
+        function openConsumptionCalcModal() {
+            document.getElementById('calcRealLiters').value = '';
+            document.getElementById('calcRealKm').value = '';
+            calculatedRealConsumptionValue = 0;
+            previewRealConsumption();
+            const modal = document.getElementById('consumptionCalcModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConsumptionCalcModal() {
+            const modal = document.getElementById('consumptionCalcModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function previewRealConsumption() {
+            const liters = parseNum(document.getElementById('calcRealLiters').value);
+            const km = parseNum(document.getElementById('calcRealKm').value);
+            const active = getActiveVehicle();
+            const unit = active.energyType === 'electric' ? 'kWh' : 'L';
+            if (liters > 0 && km > 0) {
+                calculatedRealConsumptionValue = (liters / km) * 100;
+                document.getElementById('calcRealResultPreview').textContent = `${formatNumber(calculatedRealConsumptionValue, 2)} ${unit} / 100 km`;
+            } else {
+                calculatedRealConsumptionValue = 0;
+                document.getElementById('calcRealResultPreview').textContent = `0,00 ${unit} / 100 km`;
+            }
+        }
+
+        function applyRealConsumptionToVehicle() {
+            if (calculatedRealConsumptionValue <= 0) {
+                showToast('Introduz valores válidos para calcular.');
+                return;
+            }
+            const formatted = formatNumber(calculatedRealConsumptionValue, 2);
+            updateActiveVehicle('consumption', formatted);
+            renderVehicleUI();
+            recalculate();
+            closeConsumptionCalcModal();
+            showToast(`Consumo atualizado para ${formatted} / 100 km!`);
+        }
+
+        // =========================================================================
+        // 7. GEOCODIFICAÇÃO ULTRA-RÁPIDA + GPS + LINKS EXTERNOS (GOOGLE MAPS / WAZE)
+        // =========================================================================
+        function formatPhotonFeature(feature) {
+            const props = feature.properties || {};
+            const coords = feature.geometry && feature.geometry.coordinates ? feature.geometry.coordinates : [0, 0];
+            const main = props.name || props.street || props.city || props.town || props.village || 'Local selecionado';
+            const locality = props.city || props.town || props.village || props.municipality || props.county || '';
+            const country = props.country || '';
+
+            let shortName = main;
+            if (locality && locality.toLowerCase() !== main.toLowerCase()) {
+                shortName = `${main}, ${locality}`;
+            }
+
+            const detailParts = [props.street, props.housenumber, locality, props.state, country].filter(Boolean);
+            const displayName = detailParts.length > 0 ? detailParts.join(', ') : shortName;
+
+            return {
+                lat: coords[1],
+                lon: coords[0],
+                shortName,
+                displayName
+            };
+        }
+
+        function formatOpenMeteoResult(item) {
+            const main = item.name || 'Local selecionado';
+            const region = item.admin2 || item.admin1 || '';
+            const country = item.country || '';
+            const shortName = region && region.toLowerCase() !== main.toLowerCase() ? `${main}, ${region}` : main;
+            const detailParts = [main, item.admin3, item.admin2, item.admin1, country].filter(Boolean);
+            return {
+                lat: item.latitude,
+                lon: item.longitude,
+                shortName,
+                displayName: detailParts.join(', ')
+            };
+        }
+
+        async function fetchPhotonWithBias(query, limit, signal) {
+            const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=${limit}&lat=39.5&lon=-8.0&lang=pt`;
+            const response = await fetch(url, { signal });
+            if (!response.ok) throw new Error('Photon indisponível');
+            const data = await response.json();
+            if (!data || !Array.isArray(data.features) || data.features.length === 0) {
+                throw new Error('Sem resultados Photon');
+            }
+            return data.features.map(formatPhotonFeature);
+        }
+
+        async function fetchOpenMeteoGeo(query, limit, signal) {
+            const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=${limit}&language=pt&format=json`;
+            const response = await fetch(url, { signal });
+            if (!response.ok) throw new Error('Open-Meteo indisponível');
+            const data = await response.json();
+            if (!data || !Array.isArray(data.results) || data.results.length === 0) {
+                throw new Error('Sem resultados Open-Meteo');
+            }
+            const sorted = [...data.results].sort((a, b) => {
+                const aPt = a.country_code === 'PT' ? 0 : 1;
+                const bPt = b.country_code === 'PT' ? 0 : 1;
+                return aPt - bPt;
+            });
+            return sorted.map(formatOpenMeteoResult);
+        }
+
+        async function searchPlacesFast(query, limit = 5, externalSignal = null) {
+            const normKey = `${query.trim().toLowerCase()}::${limit}`;
+            if (searchResultsCache.has(normKey)) {
+                return searchResultsCache.get(normKey);
+            }
+
+            try {
+                const results = await Promise.any([
+                    fetchPhotonWithBias(query, limit, externalSignal),
+                    fetchOpenMeteoGeo(query, limit, externalSignal)
+                ]);
+                if (results && results.length > 0) {
+                    searchResultsCache.set(normKey, results);
+                    return results;
+                }
+            } catch (e) {
+                if (e && e.name === 'AbortError') throw e;
+            }
+            return [];
+        }
+
+        function setInputSpinner(spinnerId, isVisible) {
+            const el = document.getElementById(spinnerId);
+            if (!el) return;
+            if (isVisible) el.classList.remove('hidden');
+            else el.classList.add('hidden');
+        }
+
+        function renderSuggestionsList(dropdownKey, dropdownEl, items, onSelectCallback, isRecent = false) {
+            if (!dropdownEl) return;
+            if (!items || items.length === 0) {
+                dropdownEl.classList.add('hidden');
+                delete activeDropdownState[dropdownKey];
+                return;
+            }
+
+            activeDropdownState[dropdownKey] = {
+                items,
+                selectedIndex: 0,
+                onSelect: onSelectCallback
+            };
+
+            dropdownEl.innerHTML = isRecent
+                ? `<div class="px-3 py-1 bg-slate-50 dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700 text-[10px] font-bold uppercase tracking-wider text-slate-400">Locais recentes</div>`
+                : '';
+
+            items.forEach((item, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.idx = idx;
+                btn.className = `suggestion-item w-full text-left px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0 transition cursor-pointer flex flex-col ${idx === 0 ? 'bg-teal-50/90 dark:bg-teal-950/60' : 'hover:bg-teal-50 dark:hover:bg-slate-800'}`;
+                btn.innerHTML = `
+                    <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.shortName)}</span>
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(item.displayName)}</span>
+                `;
+                btn.onmouseenter = () => highlightDropdownItem(dropdownKey, dropdownEl, idx);
+                btn.onclick = () => onSelectCallback(item);
+                dropdownEl.appendChild(btn);
+            });
+
+            dropdownEl.classList.remove('hidden');
+        }
+
+        function highlightDropdownItem(dropdownKey, dropdownEl, newIndex) {
+            const st = activeDropdownState[dropdownKey];
+            if (!st || !dropdownEl) return;
+            st.selectedIndex = newIndex;
+            const btns = dropdownEl.querySelectorAll('.suggestion-item');
+            btns.forEach((b, i) => {
+                if (i === newIndex) b.classList.add('bg-teal-50/90', 'dark:bg-teal-950/60');
+                else b.classList.remove('bg-teal-50/90', 'dark:bg-teal-950/60');
+            });
+        }
+
+        function handleAddressKeydown(event, dropdownKey, dropdownId, fallbackEnterAction) {
+            const dropdownEl = document.getElementById(dropdownId);
+            const st = activeDropdownState[dropdownKey];
+            const isOpen = dropdownEl && !dropdownEl.classList.contains('hidden') && st && st.items.length > 0;
+
+            if (isOpen) {
+                if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    highlightDropdownItem(dropdownKey, dropdownEl, (st.selectedIndex + 1) % st.items.length);
+                    return;
+                }
+                if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    highlightDropdownItem(dropdownKey, dropdownEl, (st.selectedIndex - 1 + st.items.length) % st.items.length);
+                    return;
+                }
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    const chosen = st.items[st.selectedIndex] || st.items[0];
+                    if (chosen && st.onSelect) {
+                        st.onSelect(chosen);
+                        return;
+                    }
+                }
+                if (event.key === 'Escape') {
+                    dropdownEl.classList.add('hidden');
+                    return;
+                }
+            }
+
+            if (event.key === 'Enter' && typeof fallbackEnterAction === 'function') {
+                event.preventDefault();
+                fallbackEnterAction();
+            }
+        }
+
+        async function reverseGeocodePhoton(lat, lon) {
+            try {
+                const url = `https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}`;
+                const res = await fetch(url);
+                if (!res.ok) throw new Error();
+                const data = await res.json();
+                if (data.features && data.features.length > 0) {
+                    return formatPhotonFeature(data.features[0]);
+                }
+            } catch (e) {}
+            return {
+                lat,
+                lon,
+                shortName: `Localização GPS (${lat.toFixed(4)}, ${lon.toFixed(4)})`,
+                displayName: `Coordenadas: ${lat.toFixed(5)}, ${lon.toFixed(5)}`
+            };
+        }
+
+        function useCurrentLocationForCard(destId) {
+            if (!navigator.geolocation) {
+                showToast('O teu navegador não suporta geolocalização GPS.');
+                return;
+            }
+            const dest = state.destinations.find(d => d.id === destId);
+            if (!dest) return;
+
+            dest.gpsLoading = true;
+            dest.errorMsg = '';
+            renderDestinations();
+            recalculate();
+
+            navigator.geolocation.getCurrentPosition(
+                async (pos) => {
+                    const place = await reverseGeocodePhoton(pos.coords.latitude, pos.coords.longitude);
+                    dest.originCoords = place;
+                    dest.originQuery = place.shortName;
+                    dest.gpsLoading = false;
+                    saveRecentPlace(place);
+                    saveState();
+                    renderDestinations();
+                    recalculate();
+                    showToast('Localização atual obtida!');
+                },
+                () => {
+                    dest.gpsLoading = false;
+                    dest.errorMsg = 'Não foi possível obter a localização GPS. Verifica as permissões.';
+                    renderDestinations();
+                    recalculate();
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        function useCurrentLocationForStop(stopId) {
+            if (!navigator.geolocation) {
+                showToast('Geolocalização não suportada.');
+                return;
+            }
+            const stop = state.multiRoute.stops.find(s => s.id === stopId);
+            if (!stop) return;
+
+            showToast('A obter localização GPS...');
+            navigator.geolocation.getCurrentPosition(
+                async (pos) => {
+                    const place = await reverseGeocodePhoton(pos.coords.latitude, pos.coords.longitude);
+                    stop.coords = place;
+                    stop.query = place.shortName;
+                    saveRecentPlace(place);
+                    saveState();
+                    renderMultiStops();
+                    showToast('Localização preenchida!');
+                },
+                () => showToast('Permissão de GPS negada ou indisponível.'),
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        // =========================================================================
+        // 8. MODO 1: DESTINOS INDEPENDENTES (INVERTER, EVITAR AUTOESTRADAS, GPS APPS)
+        // =========================================================================
+        function addDestination() {
+            const newDest = createEmptyDestination(state.destinations.length + 1);
+            state.destinations.push(newDest);
+            saveState();
+            renderDestinations();
+            recalculate();
+        }
+
+        function removeDestination(id) {
+            if (state.destinations.length <= 1) {
+                showToast('Deve existir pelo menos um destino.');
+                return;
+            }
+            destroyMapInstance(id);
+            state.destinations = state.destinations.filter(d => d.id !== id);
+            saveState();
+            renderDestinations();
+            recalculate();
+        }
+
+        function swapOriginAndDestination(id) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest) return;
+            const tmpQ = dest.originQuery;
+            const tmpC = dest.originCoords;
+            dest.originQuery = dest.destQuery;
+            dest.originCoords = dest.destCoords;
+            dest.destQuery = tmpQ;
+            dest.destCoords = tmpC;
+
+            if (!dest.customName && dest.originQuery && dest.destQuery) {
+                dest.name = `${dest.originQuery} → ${dest.destQuery}`;
+            }
+            saveState();
+            if (dest.originCoords && dest.destCoords) {
+                calculateRouteByAddress(id);
+            } else {
+                renderDestinations();
+                recalculate();
+            }
+        }
+
+        function openCardInGoogleMaps(id) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest || !dest.originCoords || !dest.destCoords) return;
+            const avoidParam = dest.avoidMotorways ? '&avoid=highways,tolls' : '';
+            const url = `https://www.google.com/maps/dir/?api=1&origin=${dest.originCoords.lat},${dest.originCoords.lon}&destination=${dest.destCoords.lat},${dest.destCoords.lon}&travelmode=driving${avoidParam}`;
+            window.open(url, '_blank', 'noopener');
+        }
+
+        function openCardInWaze(id) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest || !dest.destCoords) return;
+            const url = `https://waze.com/ul?ll=${dest.destCoords.lat}%2C${dest.destCoords.lon}&navigate=yes`;
+            window.open(url, '_blank', 'noopener');
+        }
+
+        function switchCardMode(id, mode) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest || dest.mode === mode) return;
+            dest.mode = mode;
+            dest.errorMsg = '';
+            saveState();
+            renderDestinations();
+            recalculate();
+        }
+
+        function updateDestinationField(id, field, value) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest) return;
+            dest[field] = value;
+            if (field === 'name') dest.customName = true;
+            saveState();
+            if (field === 'avoidMotorways' && dest.originCoords && dest.destCoords) {
+                calculateRouteByAddress(id);
+                return;
+            }
+            recalculate();
+        }
+
+        function selectAlternativeRoute(id, altIndex) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest || !dest.alternatives || !dest.alternatives[altIndex]) return;
+            dest.selectedAltIndex = altIndex;
+            const chosen = dest.alternatives[altIndex];
+            dest.distance = chosen.distanceKm.toFixed(1).replace('.', ',');
+            dest.durationSec = chosen.durationSec;
+            dest.routeGeometry = chosen.geometry;
+            saveState();
+            renderDestinations();
+            recalculate();
+        }
+
+        function toggleRouteMap(id) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest) return;
+            dest.showMap = !dest.showMap;
+            saveState();
+            renderDestinations();
+            recalculate();
+        }
+
+        function centerCardMap(id) {
+            const map = leafletMaps[id];
+            const bounds = leafletBounds[id];
+            if (map && bounds) {
+                map.invalidateSize();
+                map.fitBounds(bounds, { padding: [24, 24] });
+            }
+        }
+
+        function handleAddressInput(id, type, value) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest) return;
+
+            if (type === 'origin') {
+                dest.originQuery = value;
+                dest.originCoords = null;
+            } else {
+                dest.destQuery = value;
+                dest.destCoords = null;
+            }
+            dest.errorMsg = '';
+            saveState();
+
+            const key = `${id}-${type}`;
+            clearTimeout(searchTimers[key]);
+            if (searchControllers[key]) {
+                try { searchControllers[key].abort(); } catch (e) {}
+            }
+
+            const dropdown = document.getElementById(`suggestions-${id}-${type}`);
+            const spinnerId = `spinner-${id}-${type}`;
+            const trimmed = (value || '').trim();
+
+            if (trimmed.length < 2) {
+                setInputSpinner(spinnerId, false);
+                if (trimmed.length === 0 && recentPlaces.length > 0) {
+                    renderSuggestionsList(key, dropdown, recentPlaces.slice(0, 5), (item) => selectSuggestion(id, type, item), true);
+                } else if (dropdown) {
+                    dropdown.classList.add('hidden');
+                }
+                return;
+            }
+
+            const normKey = `${trimmed.toLowerCase()}::5`;
+            if (searchResultsCache.has(normKey)) {
+                setInputSpinner(spinnerId, false);
+                renderSuggestionsList(key, dropdown, searchResultsCache.get(normKey), (item) => selectSuggestion(id, type, item));
+                return;
+            }
+
+            const matchingRecent = recentPlaces.filter(p => p.shortName.toLowerCase().includes(trimmed.toLowerCase()));
+            if (matchingRecent.length > 0) {
+                renderSuggestionsList(key, dropdown, matchingRecent.slice(0, 3), (item) => selectSuggestion(id, type, item), true);
+            }
+
+            searchTimers[key] = setTimeout(() => {
+                fetchSuggestionsForCard(id, type, trimmed);
+            }, 180);
+        }
+
+        function handleAddressFocus(id, type) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest) return;
+            const val = (type === 'origin' ? dest.originQuery : dest.destQuery || '').trim();
+            const key = `${id}-${type}`;
+            const dropdown = document.getElementById(`suggestions-${id}-${type}`);
+            if (val.length === 0 && recentPlaces.length > 0) {
+                renderSuggestionsList(key, dropdown, recentPlaces.slice(0, 5), (item) => selectSuggestion(id, type, item), true);
+            } else if (val.length >= 2) {
+                const normKey = `${val.toLowerCase()}::5`;
+                if (searchResultsCache.has(normKey)) {
+                    renderSuggestionsList(key, dropdown, searchResultsCache.get(normKey), (item) => selectSuggestion(id, type, item));
+                }
+            }
+        }
+
+        async function fetchSuggestionsForCard(id, type, query) {
+            const key = `${id}-${type}`;
+            const dropdown = document.getElementById(`suggestions-${id}-${type}`);
+            const spinnerId = `spinner-${id}-${type}`;
+            if (!dropdown) return;
+
+            const controller = new AbortController();
+            searchControllers[key] = controller;
+            setInputSpinner(spinnerId, true);
+
+            try {
+                const results = await searchPlacesFast(query, 5, controller.signal);
+                if (controller.signal.aborted) return;
+                setInputSpinner(spinnerId, false);
+
+                if (!results || results.length === 0) {
+                    dropdown.innerHTML = `<div class="px-3.5 py-2 text-xs text-slate-500">Nenhuma localidade encontrada.</div>`;
+                    dropdown.classList.remove('hidden');
+                    return;
+                }
+
+                renderSuggestionsList(key, dropdown, results, (item) => selectSuggestion(id, type, item));
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                setInputSpinner(spinnerId, false);
+                dropdown.innerHTML = `<div class="px-3.5 py-2 text-xs text-rose-600">Erro ao pesquisar. Usa "Distância Manual" se persistir.</div>`;
+                dropdown.classList.remove('hidden');
+            }
+        }
+
+        function selectSuggestion(id, type, placeObj) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest) return;
+
+            saveRecentPlace(placeObj);
+
+            if (type === 'origin') {
+                dest.originQuery = placeObj.shortName;
+                dest.originCoords = placeObj;
+                const inp = document.getElementById(`input-origin-${id}`);
+                if (inp) inp.value = placeObj.shortName;
+            } else {
+                dest.destQuery = placeObj.shortName;
+                dest.destCoords = placeObj;
+                const inp = document.getElementById(`input-dest-${id}`);
+                if (inp) inp.value = placeObj.shortName;
+            }
+
+            if (!dest.customName && dest.originQuery && dest.destQuery) {
+                dest.name = `${dest.originQuery} → ${dest.destQuery}`;
+            }
+
+            saveState();
+            const dropdown = document.getElementById(`suggestions-${id}-${type}`);
+            if (dropdown) dropdown.classList.add('hidden');
+
+            if (dest.originCoords && dest.destCoords) {
+                calculateRouteByAddress(id);
+            } else {
+                renderDestinations();
+                recalculate();
+            }
+        }
+
+        async function calculateRouteByAddress(id) {
+            const dest = state.destinations.find(d => d.id === id);
+            if (!dest) return;
+
+            const originText = (dest.originQuery || '').trim();
+            const destText = (dest.destQuery || '').trim();
+
+            if (!originText || !destText) {
+                dest.errorMsg = 'Preenche a localidade ou morada de Origem e de Destino.';
+                renderDestinations();
+                recalculate();
+                return;
+            }
+
+            dest.loading = true;
+            dest.errorMsg = '';
+            renderDestinations();
+            recalculate();
+
+            try {
+                const [originRes, destRes] = await Promise.all([
+                    dest.originCoords ? Promise.resolve([dest.originCoords]) : searchPlacesFast(originText, 1),
+                    dest.destCoords ? Promise.resolve([dest.destCoords]) : searchPlacesFast(destText, 1)
+                ]);
+
+                if (!originRes || originRes.length === 0) {
+                    throw new Error(`Não foi possível encontrar a origem "${originText}".`);
+                }
+                dest.originCoords = originRes[0];
+                dest.originQuery = originRes[0].shortName;
+                saveRecentPlace(originRes[0]);
+
+                if (!destRes || destRes.length === 0) {
+                    throw new Error(`Não foi possível encontrar o destino "${destText}".`);
+                }
+                dest.destCoords = destRes[0];
+                dest.destQuery = destRes[0].shortName;
+                saveRecentPlace(destRes[0]);
+
+                if (!dest.customName) {
+                    dest.name = `${dest.originQuery} → ${dest.destQuery}`;
+                }
+
+                const excludeParam = dest.avoidMotorways ? '&exclude=motorway' : '';
+                const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${dest.originCoords.lon},${dest.originCoords.lat};${dest.destCoords.lon},${dest.destCoords.lat}?overview=full&geometries=geojson&alternatives=true${excludeParam}`;
+                const osrmResponse = await fetch(osrmUrl);
+                if (!osrmResponse.ok) throw new Error('Erro ao contactar o serviço de cálculo de rotas.');
+
+                const osrmData = await osrmResponse.json();
+                if (osrmData.code !== 'Ok' || !osrmData.routes || osrmData.routes.length === 0) {
+                    throw new Error('Não foi encontrada uma rota de condução entre estes dois pontos.');
+                }
+
+                dest.alternatives = osrmData.routes.map((r, idx) => ({
+                    label: idx === 0 ? (dest.avoidMotorways ? 'Sem Autoestrada' : 'Rota Principal') : `Alternativa ${idx}`,
+                    distanceKm: r.distance / 1000,
+                    durationSec: r.duration || 0,
+                    geometry: r.geometry || null
+                }));
+                dest.selectedAltIndex = 0;
+
+                const mainRoute = dest.alternatives[0];
+                dest.distance = mainRoute.distanceKm.toFixed(1).replace('.', ',');
+                dest.durationSec = mainRoute.durationSec;
+                dest.routeGeometry = mainRoute.geometry;
+                dest.showMap = true;
+                dest.loading = false;
+                saveState();
+            } catch (err) {
+                dest.loading = false;
+                dest.errorMsg = err.message || 'Ocorreu um erro ao calcular a distância.';
+            }
+
+            renderDestinations();
+            recalculate();
+        }
+
+        function destroyMapInstance(id) {
+            if (leafletMaps[id]) {
+                try { leafletMaps[id].remove(); } catch (e) {}
+                delete leafletMaps[id];
+                delete leafletBounds[id];
+            }
+        }
+
+        function initCardMap(dest) {
+            const mapContainer = document.getElementById(`map-${dest.id}`);
+            if (!mapContainer || !dest.originCoords || !dest.destCoords || typeof L === 'undefined') return;
+
+            destroyMapInstance(dest.id);
+
+            const map = L.map(mapContainer, { zoomControl: true, attributionControl: true });
+            attachResilientBaseLayers(map);
+
+            const originLatLng = [dest.originCoords.lat, dest.originCoords.lon];
+            const destLatLng = [dest.destCoords.lat, dest.destCoords.lon];
+
+            L.circleMarker(originLatLng, {
+                radius: 7, fillColor: '#0d9488', color: '#ffffff', weight: 2, fillOpacity: 1
+            }).addTo(map).bindPopup(`<strong>Origem:</strong> ${escapeHtml(dest.originQuery)}`);
+
+            L.circleMarker(destLatLng, {
+                radius: 7, fillColor: '#e11d48', color: '#ffffff', weight: 2, fillOpacity: 1
+            }).addTo(map).bindPopup(`<strong>Destino:</strong> ${escapeHtml(dest.destQuery)}`);
+
+            let bounds = null;
+            if (dest.routeGeometry) {
+                const routeLayer = L.geoJSON(dest.routeGeometry, {
+                    style: { color: '#0f766e', weight: 4, opacity: 0.9 }
+                }).addTo(map);
+                bounds = routeLayer.getBounds();
+            } else {
+                bounds = L.latLngBounds([originLatLng, destLatLng]);
+            }
+
+            leafletBounds[dest.id] = bounds;
+            map.fitBounds(bounds, { padding: [24, 24] });
+            leafletMaps[dest.id] = map;
+
+            setTimeout(() => {
+                if (leafletMaps[dest.id]) {
+                    leafletMaps[dest.id].invalidateSize();
+                    leafletMaps[dest.id].fitBounds(bounds, { padding: [24, 24] });
+                }
+            }, 120);
+        }
+
+        function renderDestinations() {
+            const container = document.getElementById('destinationsContainer');
+            container.innerHTML = '';
+
+            state.destinations.forEach((dest, index) => {
+                const card = document.createElement('div');
+                card.className = 'print-card bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/90 dark:border-slate-800 p-5 flex flex-col justify-between transition-all hover:border-teal-500/40';
+                const hasRouteInfo = dest.mode === 'address' && dest.originCoords && dest.destCoords && parseNum(dest.distance) > 0;
+
+                let alternativesHtml = '';
+                if (dest.alternatives && dest.alternatives.length > 1) {
+                    alternativesHtml = `
+                        <div class="flex flex-wrap items-center gap-1.5 pt-1 no-print">
+                            <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">Opções:</span>
+                            ${dest.alternatives.map((alt, i) => `
+                                <button type="button" onclick="selectAlternativeRoute('${dest.id}', ${i})"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${dest.selectedAltIndex === i ? 'bg-teal-600 text-white border-teal-600' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'}">
+                                    ${escapeHtml(alt.label)} (${formatNumber(alt.distanceKm, 1)} km • ${formatDuration(alt.durationSec)})
+                                </button>
+                            `).join('')}
+                        </div>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div>
+                        <!-- Cabeçalho do Cartão -->
+                        <div class="flex items-center justify-between gap-2 pb-3 mb-3.5 border-b border-slate-100 dark:border-slate-800">
+                            <div class="flex items-center gap-2 flex-1 min-w-0">
+                                <span class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold flex items-center justify-center shrink-0">
+                                    ${index + 1}
+                                </span>
+                                <input type="text" value="${escapeHtml(dest.name)}"
+                                    placeholder="Nome do trajeto"
+                                    oninput="updateDestinationField('${dest.id}', 'name', this.value)"
+                                    class="w-full font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base bg-transparent border-b border-transparent hover:border-slate-300 focus:border-teal-600 focus:outline-none px-1 py-0.5 truncate transition">
+                            </div>
+                            <button type="button" onclick="removeDestination('${dest.id}')" title="Remover destino"
+                                class="text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 p-1.5 rounded-lg transition shrink-0 cursor-pointer no-print">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Seletor de Modo -->
+                        <div class="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl mb-4 no-print">
+                            <button type="button" onclick="switchCardMode('${dest.id}', 'address')"
+                                class="py-1.5 px-2.5 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${dest.mode === 'address' ? 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
+                                Por Localidade / Morada
+                            </button>
+                            <button type="button" onclick="switchCardMode('${dest.id}', 'manual')"
+                                class="py-1.5 px-2.5 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${dest.mode === 'manual' ? 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
+                                Distância Manual (km)
+                            </button>
+                        </div>
+
+                        ${dest.mode === 'address' ? `
+                        <!-- MODO PESQUISA DE LOCALIDADE -->
+                        <div class="space-y-3 mb-4">
+                            <div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
+                                <!-- Origem + Botão GPS -->
+                                <div class="relative autocomplete-wrapper flex-1">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Origem</label>
+                                        <button type="button" onclick="useCurrentLocationForCard('${dest.id}')" ${dest.gpsLoading ? 'disabled' : ''}
+                                            class="text-[11px] font-semibold text-teal-700 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer no-print">
+                                            ${dest.gpsLoading ? 'A localizar...' : '📍 GPS Atual'}
+                                        </button>
+                                    </div>
+                                    <div class="relative">
+                                        <input id="input-origin-${dest.id}" type="text" value="${escapeHtml(dest.originQuery)}"
+                                            placeholder="Localidade ou morada..."
+                                            autocomplete="off"
+                                            onfocus="handleAddressFocus('${dest.id}', 'origin')"
+                                            oninput="handleAddressInput('${dest.id}', 'origin', this.value)"
+                                            onkeydown="handleAddressKeydown(event, '${dest.id}-origin', 'suggestions-${dest.id}-origin', () => calculateRouteByAddress('${dest.id}'))"
+                                            class="w-full bg-slate-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border ${dest.originCoords ? 'border-teal-500/70' : 'border-slate-300 dark:border-slate-700'} focus:border-teal-600 rounded-xl px-3 py-2 pr-8 text-xs sm:text-sm font-medium text-slate-900 dark:text-white outline-none transition">
+                                        <span id="spinner-${dest.id}-origin" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 border-2 border-teal-600 border-t-transparent rounded-full animate-spin pointer-events-none"></span>
+                                    </div>
+                                    <div id="suggestions-${dest.id}-origin" class="suggestions-dropdown hidden absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-30 max-h-48 overflow-y-auto"></div>
+                                </div>
+
+                                <!-- Botão Inverter Origem <-> Destino -->
+                                <button type="button" onclick="swapOriginAndDestination('${dest.id}')" title="Inverter Origem e Destino"
+                                    class="self-center sm:self-end p-2 bg-slate-100 dark:bg-slate-800 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-slate-600 dark:text-slate-300 hover:text-teal-800 rounded-xl border border-slate-200 dark:border-slate-700 transition cursor-pointer no-print shrink-0">
+                                    ⇄
+                                </button>
+
+                                <!-- Destino -->
+                                <div class="relative autocomplete-wrapper flex-1">
+                                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Destino</label>
+                                    <div class="relative">
+                                        <input id="input-dest-${dest.id}" type="text" value="${escapeHtml(dest.destQuery)}"
+                                            placeholder="Localidade ou morada..."
+                                            autocomplete="off"
+                                            onfocus="handleAddressFocus('${dest.id}', 'dest')"
+                                            oninput="handleAddressInput('${dest.id}', 'dest', this.value)"
+                                            onkeydown="handleAddressKeydown(event, '${dest.id}-dest', 'suggestions-${dest.id}-dest', () => calculateRouteByAddress('${dest.id}'))"
+                                            class="w-full bg-slate-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border ${dest.destCoords ? 'border-teal-500/70' : 'border-slate-300 dark:border-slate-700'} focus:border-teal-600 rounded-xl px-3 py-2 pr-8 text-xs sm:text-sm font-medium text-slate-900 dark:text-white outline-none transition">
+                                        <span id="spinner-${dest.id}-dest" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 border-2 border-teal-600 border-t-transparent rounded-full animate-spin pointer-events-none"></span>
+                                    </div>
+                                    <div id="suggestions-${dest.id}-dest" class="suggestions-dropdown hidden absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-30 max-h-48 overflow-y-auto"></div>
+                                </div>
+                            </div>
+
+                            <!-- Opções da Rota: Calcular, Ida/Volta, Evitar Autoestradas, Portagens -->
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <button type="button" onclick="calculateRouteByAddress('${dest.id}')" ${dest.loading ? 'disabled' : ''}
+                                    class="py-2 px-3 bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer no-print">
+                                    ${dest.loading ? `A calcular...` : `Calcular Rota`}
+                                </button>
+
+                                <label class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-2 cursor-pointer select-none transition">
+                                    <span class="text-[11px] font-semibold text-slate-700 dark:text-slate-200" id="tripTypeLabel-${dest.id}">
+                                        ${dest.roundTrip ? 'Ida/volta (×2)' : 'Só ida (×1)'}
+                                    </span>
+                                    <input type="checkbox" ${dest.roundTrip ? 'checked' : ''}
+                                        onchange="updateDestinationField('${dest.id}', 'roundTrip', this.checked)"
+                                        class="w-4 h-4 rounded text-teal-600 border-slate-300 cursor-pointer">
+                                </label>
+
+                                <label class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-2 cursor-pointer select-none transition" title="Evitar autoestradas e portagens">
+                                    <span class="text-[11px] font-semibold text-slate-700 dark:text-slate-200">Sem AE</span>
+                                    <input type="checkbox" ${dest.avoidMotorways ? 'checked' : ''}
+                                        onchange="updateDestinationField('${dest.id}', 'avoidMotorways', this.checked)"
+                                        class="w-4 h-4 rounded text-teal-600 border-slate-300 cursor-pointer">
+                                </label>
+
+                                <div class="relative flex items-center">
+                                    <input type="text" inputmode="decimal" value="${escapeHtml(dest.tolls || '')}"
+                                        placeholder="Portagens"
+                                        oninput="updateDestinationField('${dest.id}', 'tolls', this.value)"
+                                        class="w-full bg-slate-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-teal-600 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white outline-none pr-6">
+                                    <span class="absolute right-2 text-xs font-semibold text-slate-400 pointer-events-none">€</span>
+                                </div>
+                            </div>
+
+                            ${alternativesHtml}
+
+                            ${dest.errorMsg ? `
+                                <div class="bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs rounded-xl px-3 py-2">
+                                    <span>${escapeHtml(dest.errorMsg)}</span>
+                                </div>
+                            ` : ''}
+
+                            ${hasRouteInfo ? `
+                                <div class="bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200/80 dark:border-teal-800/60 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div class="flex items-center gap-3 text-teal-900 dark:text-teal-200">
+                                        <span><strong>Só ida:</strong> ${escapeHtml(dest.distance)} km</span>
+                                        ${dest.durationSec > 0 ? `<span><strong>Tempo:</strong> ~${formatDuration(dest.durationSec)}</span>` : ''}
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2 no-print">
+                                        <button type="button" onclick="openCardInGoogleMaps('${dest.id}')"
+                                            class="px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-[11px] font-semibold cursor-pointer">
+                                            Maps
+                                        </button>
+                                        <button type="button" onclick="openCardInWaze('${dest.id}')"
+                                            class="px-2 py-0.5 bg-sky-500 hover:bg-sky-600 text-white rounded-md text-[11px] font-semibold cursor-pointer">
+                                            Waze
+                                        </button>
+                                        ${dest.showMap ? `
+                                            <button type="button" onclick="centerCardMap('${dest.id}')"
+                                                class="text-teal-700 dark:text-teal-300 hover:underline font-semibold cursor-pointer">
+                                                Centrar
+                                            </button>
+                                        ` : ''}
+                                        <button type="button" onclick="toggleRouteMap('${dest.id}')"
+                                            class="text-teal-700 dark:text-teal-300 hover:underline font-semibold cursor-pointer">
+                                            ${dest.showMap ? 'Ocultar' : 'Mapa'}
+                                        </button>
+                                    </div>
+                                </div>
+                                ${dest.showMap ? `<div id="map-${dest.id}" class="w-full h-48 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"></div>` : ''}
+                            ` : ''}
+                        </div>
+                        ` : `
+                        <!-- MODO MANUAL -->
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Distância (Só ida)</label>
+                                <div class="relative flex items-center">
+                                    <input type="text" inputmode="decimal" value="${escapeHtml(dest.distance)}"
+                                        placeholder="Ex: 25"
+                                        oninput="updateDestinationField('${dest.id}', 'distance', this.value)"
+                                        class="w-full bg-slate-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none pr-9">
+                                    <span class="absolute right-3 text-xs font-semibold text-slate-400 pointer-events-none">km</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Trajeto</label>
+                                <label class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 cursor-pointer select-none transition">
+                                    <span class="text-xs font-semibold text-slate-700 dark:text-slate-200" id="tripTypeLabel-${dest.id}">
+                                        ${dest.roundTrip ? 'Ida/volta (×2)' : 'Só ida (×1)'}
+                                    </span>
+                                    <input type="checkbox" ${dest.roundTrip ? 'checked' : ''}
+                                        onchange="updateDestinationField('${dest.id}', 'roundTrip', this.checked)"
+                                        class="w-4 h-4 rounded text-teal-600 border-slate-300 cursor-pointer">
+                                </label>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Portagens / Extras</label>
+                                <div class="relative flex items-center">
+                                    <input type="text" inputmode="decimal" value="${escapeHtml(dest.tolls || '')}"
+                                        placeholder="0,00"
+                                        oninput="updateDestinationField('${dest.id}', 'tolls', this.value)"
+                                        class="w-full bg-slate-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white outline-none pr-7">
+                                    <span class="absolute right-3 text-xs font-semibold text-slate-400 pointer-events-none">€</span>
+                                </div>
+                            </div>
+                        </div>
+                        `}
+                    </div>
+
+                    <!-- Resultados Calculados em Tempo Real -->
+                    <div id="results-${dest.id}" class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-700/70 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                    </div>
+                `;
+
+                container.appendChild(card);
+
+                if (hasRouteInfo && dest.showMap) {
+                    initCardMap(dest);
+                }
+            });
+        }
+
+        // =========================================================================
+        // 9. MODO 2: ROTA COM MÚLTIPLAS PARAGENS (OTIMIZAÇÃO + EVITAR AE + GPS)
+        // =========================================================================
+        function switchPlanningMode(mode) {
+            state.planningMode = mode;
+            saveState();
+            updatePlanningModeUI();
+            recalculate();
+        }
+
+        function updatePlanningModeUI() {
+            const mode = state.planningMode;
+            const tabInd = document.getElementById('tabIndependent');
+            const tabMulti = document.getElementById('tabMulti');
+            const tabHist = document.getElementById('tabHistory');
+            const viewInd = document.getElementById('viewIndependent');
+            const viewMulti = document.getElementById('viewMulti');
+            const viewHist = document.getElementById('viewHistory');
+
+            const activeCls = 'px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-1.5 bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 shadow-sm';
+            const inactiveCls = 'px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+
+            tabInd.className = mode === 'independent' ? activeCls : inactiveCls;
+            tabMulti.className = mode === 'multi' ? activeCls : inactiveCls;
+            tabHist.className = mode === 'history' ? activeCls : inactiveCls;
+
+            viewInd.classList.toggle('hidden', mode !== 'independent');
+            viewMulti.classList.toggle('hidden', mode !== 'multi');
+            viewHist.classList.toggle('hidden', mode !== 'history');
+
+            if (mode === 'multi') {
+                document.getElementById('summaryModeTitle').textContent = 'Resumo Total (Rota com Múltiplas Paragens)';
+                renderMultiStops();
+                if (state.multiRoute.legs && state.multiRoute.legs.length > 0) {
+                    renderMultiResults();
+                }
+            } else if (mode === 'history') {
+                document.getElementById('summaryModeTitle').textContent = 'Resumo Total (Destinos Atuais)';
+                renderHistoryView();
+            } else {
+                document.getElementById('summaryModeTitle').textContent = 'Resumo Total (Destinos Independentes)';
+            }
+
+            updateHistoryBadge();
+        }
+
+        function addMultiStop() {
+            state.multiRoute.stops.push(createEmptyStop(''));
+            saveState();
+            renderMultiStops();
+        }
+
+        function removeMultiStop(stopId) {
+            if (state.multiRoute.stops.length <= 2) {
+                showToast('São necessários pelo menos 2 pontos (Partida e Destino).');
+                return;
+            }
+            state.multiRoute.stops = state.multiRoute.stops.filter(s => s.id !== stopId);
+            saveState();
+            renderMultiStops();
+        }
+
+        function moveMultiStop(index, dir) {
+            const newIdx = index + dir;
+            if (newIdx < 0 || newIdx >= state.multiRoute.stops.length) return;
+            const arr = state.multiRoute.stops;
+            [arr[index], arr[newIdx]] = [arr[newIdx], arr[index]];
+            saveState();
+            renderMultiStops();
+        }
+
+        function toggleMultiReturn(checked) {
+            state.multiRoute.returnToStart = checked;
+            saveState();
+            if (state.multiRoute.stops.every(s => s.query && s.query.trim().length > 1) && state.multiRoute.legs.length > 0) {
+                calculateMultiStopRoute();
+            }
+        }
+
+        function toggleMultiAvoidMotorways(checked) {
+            state.multiRoute.avoidMotorways = checked;
+            saveState();
+            if (state.multiRoute.stops.every(s => s.query && s.query.trim().length > 1) && state.multiRoute.legs.length > 0) {
+                calculateMultiStopRoute();
+            }
+        }
+
+        function updateMultiTolls(val) {
+            state.multiRoute.tolls = val;
+            saveState();
+            recalculate();
+        }
+
+        function handleMultiStopInput(stopId, value) {
+            const stop = state.multiRoute.stops.find(s => s.id === stopId);
+            if (!stop) return;
+            stop.query = value;
+            stop.coords = null;
+            saveState();
+
+            const key = `multi-${stopId}`;
+            clearTimeout(searchTimers[key]);
+            if (searchControllers[key]) {
+                try { searchControllers[key].abort(); } catch (e) {}
+            }
+
+            const dropdown = document.getElementById(`multi-suggestions-${stopId}`);
+            const spinnerId = `multi-spinner-${stopId}`;
+            const trimmed = (value || '').trim();
+
+            if (trimmed.length < 2) {
+                setInputSpinner(spinnerId, false);
+                if (trimmed.length === 0 && recentPlaces.length > 0) {
+                    renderSuggestionsList(key, dropdown, recentPlaces.slice(0, 5), (item) => selectMultiStopSuggestion(stopId, item), true);
+                } else if (dropdown) {
+                    dropdown.classList.add('hidden');
+                }
+                return;
+            }
+
+            const normKey = `${trimmed.toLowerCase()}::5`;
+            if (searchResultsCache.has(normKey)) {
+                setInputSpinner(spinnerId, false);
+                renderSuggestionsList(key, dropdown, searchResultsCache.get(normKey), (item) => selectMultiStopSuggestion(stopId, item));
+                return;
+            }
+
+            searchTimers[key] = setTimeout(() => {
+                fetchMultiStopSuggestions(stopId, trimmed);
+            }, 180);
+        }
+
+        function handleMultiStopFocus(stopId) {
+            const stop = state.multiRoute.stops.find(s => s.id === stopId);
+            if (!stop) return;
+            const val = (stop.query || '').trim();
+            const key = `multi-${stopId}`;
+            const dropdown = document.getElementById(`multi-suggestions-${stopId}`);
+            if (val.length === 0 && recentPlaces.length > 0) {
+                renderSuggestionsList(key, dropdown, recentPlaces.slice(0, 5), (item) => selectMultiStopSuggestion(stopId, item), true);
+            } else if (val.length >= 2) {
+                const normKey = `${val.toLowerCase()}::5`;
+                if (searchResultsCache.has(normKey)) {
+                    renderSuggestionsList(key, dropdown, searchResultsCache.get(normKey), (item) => selectMultiStopSuggestion(stopId, item));
+                }
+            }
+        }
+
+        async function fetchMultiStopSuggestions(stopId, query) {
+            const key = `multi-${stopId}`;
+            const dropdown = document.getElementById(`multi-suggestions-${stopId}`);
+            const spinnerId = `multi-spinner-${stopId}`;
+            if (!dropdown) return;
+
+            const controller = new AbortController();
+            searchControllers[key] = controller;
+            setInputSpinner(spinnerId, true);
+
+            try {
+                const results = await searchPlacesFast(query, 5, controller.signal);
+                if (controller.signal.aborted) return;
+                setInputSpinner(spinnerId, false);
+
+                if (!results || results.length === 0) {
+                    dropdown.innerHTML = `<div class="px-3.5 py-2 text-xs text-slate-500">Sem resultados.</div>`;
+                    dropdown.classList.remove('hidden');
+                    return;
+                }
+                renderSuggestionsList(key, dropdown, results, (item) => selectMultiStopSuggestion(stopId, item));
+            } catch (e) {
+                if (e && e.name === 'AbortError') return;
+                setInputSpinner(spinnerId, false);
+                dropdown.innerHTML = `<div class="px-3.5 py-2 text-xs text-rose-600">Erro na pesquisa.</div>`;
+                dropdown.classList.remove('hidden');
+            }
+        }
+
+        function selectMultiStopSuggestion(stopId, placeObj) {
+            const stop = state.multiRoute.stops.find(s => s.id === stopId);
+            if (!stop) return;
+            saveRecentPlace(placeObj);
+            stop.query = placeObj.shortName;
+            stop.coords = placeObj;
+            saveState();
+            const dropdown = document.getElementById(`multi-suggestions-${stopId}`);
+            if (dropdown) dropdown.classList.add('hidden');
+            renderMultiStops();
+        }
+
+        function renderMultiStops() {
+            const container = document.getElementById('multiStopsContainer');
+            document.getElementById('multiReturnToStart').checked = !!state.multiRoute.returnToStart;
+            document.getElementById('multiAvoidMotorways').checked = !!state.multiRoute.avoidMotorways;
+            document.getElementById('multiTolls').value = state.multiRoute.tolls || '';
+            container.innerHTML = '';
+
+            state.multiRoute.stops.forEach((stop, idx) => {
+                const isFirst = idx === 0;
+                const isLast = idx === state.multiRoute.stops.length - 1;
+                const label = isFirst ? 'Partida' : (isLast ? 'Destino Final' : `Paragem ${idx}`);
+                const badgeColor = isFirst ? 'bg-teal-600 text-white' : (isLast ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white');
+
+                const row = document.createElement('div');
+                row.className = 'flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700';
+                row.innerHTML = `
+                    <div class="flex items-center justify-between sm:w-36 shrink-0">
+                        <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${badgeColor}">${label}</span>
+                        ${isFirst ? `
+                            <button type="button" onclick="useCurrentLocationForStop('${stop.id}')"
+                                class="text-[11px] font-semibold text-teal-700 dark:text-teal-400 hover:underline cursor-pointer no-print">
+                                📍 GPS
+                            </button>
+                        ` : ''}
+                    </div>
+
+                    <div class="relative flex-1 autocomplete-wrapper">
+                        <div class="relative">
+                            <input id="multi-input-${stop.id}" type="text" value="${escapeHtml(stop.query)}"
+                                placeholder="${isFirst ? 'Ponto de partida...' : 'Localidade ou morada da paragem...'}"
+                                autocomplete="off"
+                                onfocus="handleMultiStopFocus('${stop.id}')"
+                                oninput="handleMultiStopInput('${stop.id}', this.value)"
+                                onkeydown="handleAddressKeydown(event, 'multi-${stop.id}', 'multi-suggestions-${stop.id}', calculateMultiStopRoute)"
+                                class="w-full bg-white dark:bg-slate-900 border ${stop.coords ? 'border-teal-500/70' : 'border-slate-300 dark:border-slate-700'} focus:border-teal-600 rounded-xl px-3 py-2 pr-8 text-xs sm:text-sm font-medium text-slate-900 dark:text-white outline-none">
+                            <span id="multi-spinner-${stop.id}" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 border-2 border-teal-600 border-t-transparent rounded-full animate-spin pointer-events-none"></span>
+                        </div>
+                        <div id="multi-suggestions-${stop.id}" class="suggestions-dropdown hidden absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-30 max-h-48 overflow-y-auto"></div>
+                    </div>
+
+                    <div class="flex items-center gap-1 self-end sm:self-auto no-print">
+                        <button type="button" onclick="moveMultiStop(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Mover para cima"
+                            class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30 rounded-lg cursor-pointer">
+                            ▲
+                        </button>
+                        <button type="button" onclick="moveMultiStop(${idx}, 1)" ${idx === state.multiRoute.stops.length - 1 ? 'disabled' : ''} title="Mover para baixo"
+                            class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30 rounded-lg cursor-pointer">
+                            ▼
+                        </button>
+                        <button type="button" onclick="removeMultiStop('${stop.id}')" title="Remover ponto"
+                            class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer">
+                            ✕
+                        </button>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        // Otimizar ordem das paragens usando o serviço OSRM Trip
+        async function optimizeMultiStopRoute() {
+            const errBox = document.getElementById('multiErrorBox');
+            const btn = document.getElementById('btnOptimizeMulti');
+            errBox.classList.add('hidden');
+
+            const validStops = state.multiRoute.stops.filter(s => s.query && s.query.trim().length > 0);
+            if (validStops.length < 3) {
+                showToast('Adiciona pelo menos 3 pontos para otimizar a ordem.');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = '✨ A otimizar...';
+
+            try {
+                await Promise.all(validStops.map(async (stop) => {
+                    if (!stop.coords) {
+                        const res = await searchPlacesFast(stop.query.trim(), 1);
+                        if (!res || res.length === 0) throw new Error(`Local não encontrado: "${stop.query}".`);
+                        stop.coords = res[0];
+                        stop.query = res[0].shortName;
+                    }
+                }));
+
+                const coordString = validStops.map(s => `${s.coords.lon},${s.coords.lat}`).join(';');
+                const roundtripParam = state.multiRoute.returnToStart ? 'true' : 'false';
+                const destParam = state.multiRoute.returnToStart ? 'any' : 'last';
+                const tripUrl = `https://router.project-osrm.org/trip/v1/driving/${coordString}?source=first&destination=${destParam}&roundtrip=${roundtripParam}`;
+
+                const res = await fetch(tripUrl);
+                if (!res.ok) throw new Error('Falha ao otimizar o percurso.');
+                const data = await res.json();
+                if (data.code !== 'Ok' || !data.waypoints) {
+                    throw new Error('Não foi possível otimizar esta sequência.');
+                }
+
+                // Reordenar validStops segundo waypoint_index
+                const reordered = new Array(validStops.length);
+                data.waypoints.forEach((wp, origIdx) => {
+                    reordered[wp.waypoint_index] = validStops[origIdx];
+                });
+
+                state.multiRoute.stops = reordered.filter(Boolean);
+                saveState();
+                renderMultiStops();
+                await calculateMultiStopRoute();
+                showToast('Ordem das paragens otimizada!');
+            } catch (e) {
+                errBox.textContent = e.message || 'Erro ao otimizar percurso.';
+                errBox.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '✨ Otimizar Ordem (Mais Curta)';
+            }
+        }
+
+        async function calculateMultiStopRoute() {
+            const errBox = document.getElementById('multiErrorBox');
+            const btn = document.getElementById('btnCalcMulti');
+            errBox.classList.add('hidden');
+
+            const validStops = state.multiRoute.stops.filter(s => s.query && s.query.trim().length > 0);
+            if (validStops.length < 2) {
+                errBox.textContent = 'Preenche pelo menos o Ponto de Partida e uma paragem/destino.';
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'A calcular itinerário...';
+
+            try {
+                await Promise.all(validStops.map(async (stop) => {
+                    if (!stop.coords) {
+                        const res = await searchPlacesFast(stop.query.trim(), 1);
+                        if (!res || res.length === 0) {
+                            throw new Error(`Não foi possível localizar "${stop.query}".`);
+                        }
+                        stop.coords = res[0];
+                        stop.query = res[0].shortName;
+                        saveRecentPlace(res[0]);
+                    }
+                }));
+
+                const sequence = [...validStops];
+                if (state.multiRoute.returnToStart) {
+                    sequence.push(validStops[0]);
+                }
+
+                const coordString = sequence.map(s => `${s.coords.lon},${s.coords.lat}`).join(';');
+                const excludeParam = state.multiRoute.avoidMotorways ? '&exclude=motorway' : '';
+                const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordString}?overview=full&geometries=geojson${excludeParam}`;
+                const osrmRes = await fetch(osrmUrl);
+                if (!osrmRes.ok) throw new Error('Falha ao contactar o servidor de rotas.');
+
+                const data = await osrmRes.json();
+                if (data.code !== 'Ok' || !data.routes || data.routes.length === 0) {
+                    throw new Error('Não foi possível traçar uma rota entre as paragens indicadas.');
+                }
+
+                const route = data.routes[0];
+                state.multiRoute.totalDistanceKm = route.distance / 1000;
+                state.multiRoute.totalDurationSec = route.duration || 0;
+                state.multiRoute.geometry = route.geometry || null;
+                state.multiRoute.showMap = true;
+
+                state.multiRoute.legs = (route.legs || []).map((leg, i) => ({
+                    from: sequence[i].coords.shortName,
+                    to: sequence[i + 1].coords.shortName,
+                    distanceKm: leg.distance / 1000,
+                    durationSec: leg.duration || 0
+                }));
+
+                saveState();
+                renderMultiStops();
+                renderMultiResults();
+                recalculate();
+                showToast(`Itinerário calculado: ${formatNumber(state.multiRoute.totalDistanceKm, 1)} km`);
+            } catch (err) {
+                errBox.textContent = err.message || 'Erro ao calcular o itinerário.';
+                errBox.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Calcular Itinerário';
+            }
+        }
+
+        function openMultiInGoogleMaps() {
+            const validStops = state.multiRoute.stops.filter(s => s.coords);
+            if (validStops.length < 2) return;
+            const origin = `${validStops[0].coords.lat},${validStops[0].coords.lon}`;
+            const destStop = state.multiRoute.returnToStart ? validStops[0] : validStops[validStops.length - 1];
+            const destination = `${destStop.coords.lat},${destStop.coords.lon}`;
+            const midStops = state.multiRoute.returnToStart ? validStops.slice(1) : validStops.slice(1, -1);
+            const waypoints = midStops.length > 0
+                ? `&waypoints=${midStops.map(s => `${s.coords.lat},${s.coords.lon}`).join('|')}`
+                : '';
+            const avoidParam = state.multiRoute.avoidMotorways ? '&avoid=highways,tolls' : '';
+            const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}${waypoints}&travelmode=driving${avoidParam}`;
+            window.open(url, '_blank', 'noopener');
+        }
+
+        function openMultiInWaze() {
+            const validStops = state.multiRoute.stops.filter(s => s.coords);
+            if (validStops.length < 2) return;
+            const target = validStops[validStops.length - 1];
+            const url = `https://waze.com/ul?ll=${target.coords.lat}%2C${target.coords.lon}&navigate=yes`;
+            window.open(url, '_blank', 'noopener');
+        }
+
+        function toggleMultiMapVisibility() {
+            state.multiRoute.showMap = !state.multiRoute.showMap;
+            saveState();
+            updateMultiMapContainerUI();
+        }
+
+        function updateMultiMapContainerUI() {
+            const container = document.getElementById('multiMapContainer');
+            const btn = document.getElementById('btnToggleMultiMap');
+            if (!container || !btn) return;
+            if (state.multiRoute.showMap) {
+                container.classList.remove('hidden');
+                btn.textContent = 'Ocultar mapa';
+                centerMultiMap();
+            } else {
+                container.classList.add('hidden');
+                btn.textContent = 'Ver mapa';
+            }
+        }
+
+        function centerMultiMap() {
+            if (multiLeafletMap && multiLeafletBounds) {
+                multiLeafletMap.invalidateSize();
+                multiLeafletMap.fitBounds(multiLeafletBounds, { padding: [24, 24] });
+            }
+        }
+
+        function renderMultiResults() {
+            const wrapper = document.getElementById('multiResultsWrapper');
+            const legsList = document.getElementById('multiLegsList');
+            if (!state.multiRoute.legs || state.multiRoute.legs.length === 0) {
+                wrapper.classList.add('hidden');
+                return;
+            }
+
+            wrapper.classList.remove('hidden');
+            legsList.innerHTML = '';
+
+            const veh = getActiveVehicle();
+
+            state.multiRoute.legs.forEach((leg, idx) => {
+                const res = computeVehicleTripCost(veh, leg.distanceKm, 0);
+                const energyText = res.isPhev
+                    ? `${formatNumber(res.kwhUsed, 1)} kWh + ${formatNumber(res.litersUsed, 2)} L`
+                    : `${formatNumber(res.energyUsed, 2)} ${res.energyUnit}`;
+
+                const div = document.createElement('div');
+                div.className = 'bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 rounded-xl p-3 text-xs space-y-1';
+                div.innerHTML = `
+                    <div class="font-bold text-teal-800 dark:text-teal-300">Troço ${idx + 1}: ${escapeHtml(leg.from)} → ${escapeHtml(leg.to)}</div>
+                    <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                        <span>${formatNumber(leg.distanceKm, 1)} km (~${formatDuration(leg.durationSec)})</span>
+                        <span class="font-bold text-slate-900 dark:text-white">${energyText} • ${formatNumber(res.energyCost, 2)} €</span>
+                    </div>
+                `;
+                legsList.appendChild(div);
+            });
+
+            const mapEl = document.getElementById('multiMap');
+            if (mapEl && typeof L !== 'undefined') {
+                if (multiLeafletMap) {
+                    try { multiLeafletMap.remove(); } catch (e) {}
+                    multiLeafletMap = null;
+                    multiLeafletBounds = null;
+                }
+                multiLeafletMap = L.map(mapEl, { zoomControl: true, attributionControl: true });
+                attachResilientBaseLayers(multiLeafletMap);
+
+                const validStops = state.multiRoute.stops.filter(s => s.coords);
+                const latLngs = [];
+                validStops.forEach((s, i) => {
+                    const color = i === 0 ? '#0d9488' : (i === validStops.length - 1 ? '#e11d48' : '#f59e0b');
+                    latLngs.push([s.coords.lat, s.coords.lon]);
+                    L.circleMarker([s.coords.lat, s.coords.lon], {
+                        radius: 7, fillColor: color, color: '#ffffff', weight: 2, fillOpacity: 1
+                    }).addTo(multiLeafletMap).bindPopup(`<strong>${i === 0 ? 'Partida' : 'Paragem ' + i}:</strong> ${escapeHtml(s.coords.shortName)}`);
+                });
+
+                if (state.multiRoute.geometry) {
+                    const layer = L.geoJSON(state.multiRoute.geometry, {
+                        style: { color: '#0f766e', weight: 4, opacity: 0.9 }
+                    }).addTo(multiLeafletMap);
+                    multiLeafletBounds = layer.getBounds();
+                } else if (latLngs.length > 0) {
+                    multiLeafletBounds = L.latLngBounds(latLngs);
+                }
+
+                if (multiLeafletBounds) {
+                    multiLeafletMap.fitBounds(multiLeafletBounds, { padding: [24, 24] });
+                    setTimeout(() => {
+                        if (multiLeafletMap && multiLeafletBounds) {
+                            multiLeafletMap.invalidateSize();
+                            multiLeafletMap.fitBounds(multiLeafletBounds, { padding: [24, 24] });
+                        }
+                    }, 120);
+                }
+            }
+
+            updateMultiMapContainerUI();
+        }
+
+        // =========================================================================
+        // 10. HISTÓRICO MENSAL DE VIAGENS
+        // =========================================================================
+        function updateHistoryBadge() {
+            const badge = document.getElementById('historyBadgeCount');
+            if (badge) badge.textContent = (state.history || []).length;
+        }
+
+        function saveCurrentSummaryToHistory() {
+            const veh = getActiveVehicle();
+            let dist = 0;
+            let tolls = 0;
+            let title = '';
+
+            if (state.planningMode === 'multi') {
+                dist = state.multiRoute.totalDistanceKm || 0;
+                tolls = parseNum(state.multiRoute.tolls);
+                const validStops = state.multiRoute.stops.filter(s => s.query && s.query.trim());
+                title = validStops.length >= 2
+                    ? `${validStops[0].query} → ... → ${validStops[validStops.length - 1].query}`
+                    : 'Itinerário Múltiplas Paragens';
+            } else {
+                state.destinations.forEach(d => {
+                    const dKm = d.roundTrip ? parseNum(d.distance) * 2 : parseNum(d.distance);
+                    dist += dKm;
+                    tolls += parseNum(d.tolls);
+                });
+                title = state.destinations.map(d => d.name).filter(Boolean).join(' + ') || 'Viagem';
+            }
+
+            if (dist <= 0) {
+                showToast('Calcula uma viagem com distância superior a 0 km antes de guardar.');
+                return;
+            }
+
+            const tripCalc = computeVehicleTripCost(veh, dist, tolls);
+            const now = new Date();
+            const entry = {
+                id: uid('hist'),
+                dateISO: now.toISOString(),
+                monthKey: now.toISOString().slice(0, 7),
+                title,
+                vehicleName: veh.name,
+                distanceKm: dist,
+                tollsCost: tolls,
+                energyCost: tripCalc.energyCost,
+                wearCost: tripCalc.wearCost,
+                totalCost: tripCalc.totalCost
+            };
+
+            state.history = [entry, ...(state.history || [])];
+            saveState();
+            updateHistoryBadge();
+            if (state.planningMode === 'history') renderHistoryView();
+            showToast('Viagem registada no Histórico Mensal!');
+        }
+
+        function deleteHistoryItem(histId) {
+            state.history = (state.history || []).filter(h => h.id !== histId);
+            saveState();
+            updateHistoryBadge();
+            renderHistoryView();
+            showToast('Registo removido.');
+        }
+
+        function clearHistoryMonth() {
+            const monthInput = document.getElementById('historyMonthFilter');
+            const selectedMonth = monthInput ? monthInput.value : '';
+            if (!selectedMonth) return;
+            state.history = (state.history || []).filter(h => h.monthKey !== selectedMonth);
+            saveState();
+            updateHistoryBadge();
+            renderHistoryView();
+            showToast('Registos do mês removidos.');
+        }
+
+        function renderHistoryView() {
+            const monthInput = document.getElementById('historyMonthFilter');
+            if (!monthInput.value) {
+                monthInput.value = new Date().toISOString().slice(0, 7);
+            }
+            const selectedMonth = monthInput.value;
+            const filtered = (state.history || []).filter(h => h.monthKey === selectedMonth);
+
+            let totalDist = 0;
+            let totalTolls = 0;
+            let totalCost = 0;
+            filtered.forEach(item => {
+                totalDist += item.distanceKm || 0;
+                totalTolls += item.tollsCost || 0;
+                totalCost += item.totalCost || 0;
+            });
+
+            document.getElementById('histMonthTrips').textContent = filtered.length;
+            document.getElementById('histMonthDist').textContent = `${formatNumber(totalDist, 1)} km`;
+            document.getElementById('histMonthTolls').textContent = `${formatNumber(totalTolls, 2)} €`;
+            document.getElementById('histMonthTotal').textContent = `${formatNumber(totalCost, 2)} €`;
+
+            const listEl = document.getElementById('historyListContainer');
+            listEl.innerHTML = '';
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<div class="text-center py-8 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">Sem viagens registadas neste mês. Usa o botão <strong>"📌 Guardar no Histórico"</strong> no resumo inferior para registar uma viagem.</div>`;
+                return;
+            }
+
+            filtered.forEach(item => {
+                const dateStr = new Date(item.dateISO).toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                const row = document.createElement('div');
+                row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 rounded-xl p-3.5 text-xs';
+                row.innerHTML = `
+                    <div class="space-y-0.5">
+                        <div class="font-bold text-slate-900 dark:text-white text-sm">${escapeHtml(item.title)}</div>
+                        <div class="text-slate-500 dark:text-slate-400">${dateStr} • Veículo: <strong>${escapeHtml(item.vehicleName)}</strong></div>
+                    </div>
+                    <div class="flex items-center justify-between sm:justify-end gap-4">
+                        <div class="text-right">
+                            <span class="block text-slate-600 dark:text-slate-300 font-semibold">${formatNumber(item.distanceKm, 1)} km ${item.tollsCost > 0 ? `(+${formatNumber(item.tollsCost, 2)}€ port.)` : ''}</span>
+                            <span class="block text-sm font-extrabold text-emerald-700 dark:text-emerald-400">${formatNumber(item.totalCost, 2)} €</span>
+                        </div>
+                        <button type="button" onclick="deleteHistoryItem('${item.id}')" title="Apagar registo"
+                            class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer no-print">✕</button>
+                    </div>
+                `;
+                listEl.appendChild(row);
+            });
+        }
+
+        // =========================================================================
+        // 11. CÁLCULO GLOBAL, COMPARADOR DE VEÍCULOS, PASSAGEIROS E EXPORTAÇÃO
+        // =========================================================================
+        function changePassengers(delta) {
+            state.passengers = Math.max(1, Math.min(9, (state.passengers || 1) + delta));
+            saveState();
+            recalculate();
+        }
+
+        function renderVehicleComparison(totalDistance, totalTolls) {
+            const box = document.getElementById('vehicleComparisonBox');
+            const grid = document.getElementById('vehicleComparisonGrid');
+            if (!box || !grid) return;
+
+            if (state.vehicles.length <= 1 || totalDistance <= 0) {
+                box.classList.add('hidden');
+                return;
+            }
+
+            box.classList.remove('hidden');
+            grid.innerHTML = '';
+
+            state.vehicles.forEach(v => {
+                const res = computeVehicleTripCost(v, totalDistance, totalTolls);
+                const isActive = v.id === state.activeVehicleId;
+                const energySummary = res.isPhev
+                    ? `${formatNumber(res.kwhUsed, 1)} kWh + ${formatNumber(res.litersUsed, 2)} L`
+                    : `${formatNumber(res.energyUsed, 2)} ${res.energyUnit}`;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => selectVehicle(v.id);
+                btn.className = `text-left p-3 rounded-xl border transition cursor-pointer flex items-center justify-between ${isActive ? 'bg-teal-500/20 border-teal-400/60' : 'bg-white/5 border-white/10 hover:bg-white/10'}`;
+                btn.innerHTML = `
+                    <div>
+                        <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                            ${escapeHtml(v.name)}
+                            ${isActive ? '<span class="text-[10px] bg-teal-400 text-slate-950 px-1.5 rounded font-extrabold">Ativo</span>' : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-300 mt-0.5">${energySummary}</div>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-sm font-extrabold ${isActive ? 'text-emerald-300' : 'text-white'}">${formatNumber(res.totalCost, 2)} €</span>
+                    </div>
+                `;
+                grid.appendChild(btn);
+            });
+        }
+
+        function recalculate() {
+            const veh = getActiveVehicle();
+            const isPhev = veh.energyType === 'phev';
+
+            let sumDistance = 0;
+            let sumEnergy = 0;
+            let sumKwh = 0;
+            let sumLiters = 0;
+            let sumEnergyCost = 0;
+            let sumWearCost = 0;
+            let sumTolls = 0;
+
+            if (state.planningMode === 'multi') {
+                sumDistance = state.multiRoute.totalDistanceKm || 0;
+                sumTolls = parseNum(state.multiRoute.tolls);
+                const calc = computeVehicleTripCost(veh, sumDistance, sumTolls);
+                sumEnergy = calc.energyUsed;
+                sumKwh = calc.kwhUsed;
+                sumLiters = calc.litersUsed;
+                sumEnergyCost = calc.energyCost;
+                sumWearCost = calc.wearCost;
+            } else {
+                state.destinations.forEach(dest => {
+                    const baseDistance = parseNum(dest.distance);
+                    const totalDistance = dest.roundTrip ? baseDistance * 2 : baseDistance;
+                    const tollsCost = parseNum(dest.tolls);
+                    const calc = computeVehicleTripCost(veh, totalDistance, tollsCost);
+
+                    sumDistance += totalDistance;
+                    sumEnergy += calc.energyUsed;
+                    sumKwh += calc.kwhUsed;
+                    sumLiters += calc.litersUsed;
+                    sumEnergyCost += calc.energyCost;
+                    sumWearCost += calc.wearCost;
+                    sumTolls += tollsCost;
+
+                    const labelEl = document.getElementById(`tripTypeLabel-${dest.id}`);
+                    if (labelEl) {
+                        labelEl.textContent = dest.roundTrip ? 'Ida/volta (×2)' : 'Só ida (×1)';
+                    }
+
+                    const resultsEl = document.getElementById(`results-${dest.id}`);
+                    if (resultsEl) {
+                        const energyDisplay = calc.isPhev
+                            ? `${formatNumber(calc.kwhUsed, 1)} kWh + ${formatNumber(calc.litersUsed, 2)} L`
+                            : `${formatNumber(calc.energyUsed, 2)} ${calc.energyUnit}`;
+
+                        resultsEl.innerHTML = `
+                            <div class="bg-white dark:bg-slate-900 rounded-lg p-2 border border-slate-200/60 dark:border-slate-700/60">
+                                <span class="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Distância Total</span>
+                                <span class="block text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5">${formatNumber(totalDistance, 1)} km</span>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 rounded-lg p-2 border border-slate-200/60 dark:border-slate-700/60">
+                                <span class="block text-[11px] font-medium text-slate-500 dark:text-slate-400">${veh.energyType === 'electric' ? 'Energia' : 'Consumo'}</span>
+                                <span class="block text-xs sm:text-sm font-bold text-teal-700 dark:text-teal-400 mt-0.5">${energyDisplay}</span>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 rounded-lg p-2 border border-slate-200/60 dark:border-slate-700/60">
+                                <span class="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Energia + Desgaste</span>
+                                <span class="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 mt-0.5">${formatNumber(calc.energyCost + calc.wearCost, 2)} €</span>
+                            </div>
+                            <div class="bg-emerald-50/90 dark:bg-emerald-950/50 rounded-lg p-2 border border-emerald-200/80 dark:border-emerald-800/70">
+                                <span class="block text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">Custo Total Real</span>
+                                <span class="block text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-400 mt-0.5">${formatNumber(calc.totalCost, 2)} €</span>
+                            </div>
+                        `;
+                    }
+                });
+            }
+
+            const grandTotal = sumEnergyCost + sumWearCost + sumTolls;
+            const passengers = state.passengers || 1;
+            const perPerson = grandTotal / passengers;
+            const energyUnit = veh.energyType === 'electric' ? 'kWh' : 'L';
+
+            document.getElementById('totalDistanceDisplay').textContent = `${formatNumber(sumDistance, 1)} km`;
+
+            const phevSub = document.getElementById('phevBreakdownSubtext');
+            if (isPhev) {
+                document.getElementById('totalEnergyDisplay').textContent = `${formatNumber(sumLiters, 2)} L`;
+                phevSub.textContent = `+ ${formatNumber(sumKwh, 1)} kWh elétricos`;
+                phevSub.classList.remove('hidden');
+                phevSub.classList.add('block');
+            } else {
+                document.getElementById('totalEnergyDisplay').textContent = `${formatNumber(sumEnergy, 2)} ${energyUnit}`;
+                phevSub.classList.add('hidden');
+                phevSub.classList.remove('block');
+            }
+
+            document.getElementById('totalEnergyAndWearDisplay').textContent = `${formatNumber(sumEnergyCost + sumWearCost, 2)} €`;
+            document.getElementById('wearSubtext').textContent = `Inclui ${formatNumber(sumWearCost, 2)} € desgaste`;
+            document.getElementById('totalTollsDisplay').textContent = `${formatNumber(sumTolls, 2)} €`;
+            document.getElementById('totalCostDisplay').textContent = `${formatNumber(grandTotal, 2)} €`;
+
+            document.getElementById('passengersCountDisplay').textContent = passengers;
+            document.getElementById('costPerPersonDisplay').textContent = `${formatNumber(perPerson, 2)} €`;
+
+            // Atualizar barra fixa inferior em dispositivos móveis
+            const stickyDist = document.getElementById('mobileStickyDist');
+            const stickyCost = document.getElementById('mobileStickyCost');
+            const stickyPerPerson = document.getElementById('mobileStickyPerPerson');
+            if (stickyDist) stickyDist.textContent = `• ${formatNumber(sumDistance, 1)} km`;
+            if (stickyCost) stickyCost.textContent = `${formatNumber(grandTotal, 2)} €`;
+            if (stickyPerPerson) {
+                stickyPerPerson.textContent = passengers > 1 ? `(${formatNumber(perPerson, 2)} €/pessoa)` : '';
+            }
+
+            renderVehicleComparison(sumDistance, sumTolls);
+        }
+
+        function scrollToSummarySection() {
+            const sec = document.getElementById('summarySection');
+            if (sec) {
+                sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function refreshAllMapsLayout() {
+            Object.keys(leafletMaps).forEach(id => {
+                const map = leafletMaps[id];
+                const bounds = leafletBounds[id];
+                if (map) {
+                    map.invalidateSize();
+                    if (bounds) map.fitBounds(bounds, { padding: [20, 20] });
+                }
+            });
+            if (multiLeafletMap) {
+                multiLeafletMap.invalidateSize();
+                if (multiLeafletBounds) multiLeafletMap.fitBounds(multiLeafletBounds, { padding: [20, 20] });
+            }
+        }
+
+        function copySummaryToClipboard() {
+            const veh = getActiveVehicle();
+            const isElec = veh.energyType === 'electric';
+            const energyUnit = isElec ? 'kWh' : 'L';
+
+            let lines = [
+                `🚗 *Resumo de Gastos de Viagem* (${veh.name})`,
+                `Consumo: ${veh.consumption} ${energyUnit}/100km | Preço: ${veh.price} €/${energyUnit}`
+            ];
+
+            if (state.planningMode === 'multi') {
+                lines.push('');
+                lines.push('*Itinerário com Múltiplas Paragens:*');
+                state.multiRoute.legs.forEach((leg, i) => {
+                    lines.push(`${i + 1}. ${leg.from} → ${leg.to}: ${formatNumber(leg.distanceKm, 1)} km`);
+                });
+            } else {
+                lines.push('');
+                state.destinations.forEach((d, i) => {
+                    const dist = d.roundTrip ? parseNum(d.distance) * 2 : parseNum(d.distance);
+                    const calc = computeVehicleTripCost(veh, dist, parseNum(d.tolls));
+                    lines.push(`${i + 1}. *${d.name}*: ${formatNumber(dist, 1)} km (${d.roundTrip ? 'Ida/volta' : 'Só ida'}) → *${formatNumber(calc.totalCost, 2)} €*`);
+                });
+            }
+
+            lines.push('');
+            lines.push(`📏 *Distância Total:* ${document.getElementById('totalDistanceDisplay').textContent}`);
+            lines.push(`⛽ *Consumo Total:* ${document.getElementById('totalEnergyDisplay').textContent}`);
+            lines.push(`🛣️ *Portagens/Extras:* ${document.getElementById('totalTollsDisplay').textContent}`);
+            lines.push(`💶 *Custo Total Real:* ${document.getElementById('totalCostDisplay').textContent}`);
+
+            if (state.passengers > 1) {
+                lines.push(`👥 *Divisão (${state.passengers} pessoas):* ${document.getElementById('costPerPersonDisplay').textContent} / pessoa`);
+            }
+
+            const text = lines.join('\n');
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Resumo copiado para a área de transferência!');
+            } catch (e) {
+                showToast('Não foi possível copiar automaticamente.');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function exportToCSV() {
+            const veh = getActiveVehicle();
+            const isElec = veh.energyType === 'electric';
+            const energyUnit = isElec ? 'kWh' : 'L';
+
+            let rows = [
+                ['Trajeto / Troço', 'Tipo', 'Distância Total (km)', `Consumo (${energyUnit})`, 'Custo Energia (€)', 'Desgaste (€)', 'Portagens/Extras (€)', 'Custo Total (€)']
+            ];
+
+            if (state.planningMode === 'multi') {
+                state.multiRoute.legs.forEach((leg, i) => {
+                    const calc = computeVehicleTripCost(veh, leg.distanceKm, 0);
+                    rows.push([
+                        `"Troço ${i + 1}: ${leg.from} -> ${leg.to}"`,
+                        'Troço encadeado',
+                        formatNumber(leg.distanceKm, 1),
+                        formatNumber(calc.energyUsed, 2),
+                        formatNumber(calc.energyCost, 2),
+                        formatNumber(calc.wearCost, 2),
+                        '0,00',
+                        formatNumber(calc.totalCost, 2)
+                    ]);
+                });
+            } else {
+                state.destinations.forEach(d => {
+                    const dist = d.roundTrip ? parseNum(d.distance) * 2 : parseNum(d.distance);
+                    const tolls = parseNum(d.tolls);
+                    const calc = computeVehicleTripCost(veh, dist, tolls);
+                    rows.push([
+                        `"${(d.name || '').replace(/"/g, '""')}"`,
+                        d.roundTrip ? 'Ida e volta' : 'Só ida',
+                        formatNumber(dist, 1),
+                        formatNumber(calc.energyUsed, 2),
+                        formatNumber(calc.energyCost, 2),
+                        formatNumber(calc.wearCost, 2),
+                        formatNumber(tolls, 2),
+                        formatNumber(calc.totalCost, 2)
+                    ]);
+                });
+            }
+
+            const csvContent = '\uFEFF' + rows.map(r => r.join(';')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `gastos_viagem_${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast('Ficheiro CSV descarregado.');
+        }
+
+        // =========================================================================
+        // 12. MODAL DE REPOSIÇÃO E EVENTOS GLOBAIS
+        // =========================================================================
+        function openResetModal() {
+            const modal = document.getElementById('resetModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('resetModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmResetAll() {
+            localStorage.removeItem(STORAGE_KEY);
+            Object.keys(leafletMaps).forEach(id => destroyMapInstance(id));
+            if (multiLeafletMap) {
+                try { multiLeafletMap.remove(); } catch (e) {}
+                multiLeafletMap = null;
+                multiLeafletBounds = null;
+            }
+            initDefaultState();
+            saveState();
+            applyDarkModeUI();
+            renderVehicleUI();
+            renderDestinations();
+            updatePlanningModeUI();
+            recalculate();
+            closeResetModal();
+            showToast('Todos os dados foram repostos.');
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.autocomplete-wrapper')) {
+                document.querySelectorAll('.suggestions-dropdown').forEach(el => el.classList.add('hidden'));
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            clearTimeout(window._mapResizeTimer);
+            window._mapResizeTimer = setTimeout(refreshAllMapsLayout, 180);
+        });
+
+        window.addEventListener('orientationchange', () => {
+            setTimeout(refreshAllMapsLayout, 250);
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadRecentPlaces();
+            loadState();
+            applyDarkModeUI();
+            renderVehicleUI();
+            renderDestinations();
+            updatePlanningModeUI();
+            recalculate();
+        });
+    </script>
+</body>
+</html>
